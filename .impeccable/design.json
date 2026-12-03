@@ -1,0 +1,224 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T06:04:47.140Z",
+  "title": "Design System: Spotify Twin",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Warm Paper"
+      },
+      "ink": {
+        "role": "primary",
+        "displayName": "Green Ink"
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted Green"
+      },
+      "lime": {
+        "role": "primary",
+        "displayName": "Vivid Lime"
+      },
+      "lavender": {
+        "role": "secondary",
+        "displayName": "Pale Lavender"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Quiet Rule"
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "Cream White"
+      },
+      "danger": {
+        "role": "semantic",
+        "displayName": "Destructive Red"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Hero Display",
+        "purpose": "Large Geist landing headline."
+      },
+      "headline": {
+        "displayName": "Section Headline",
+        "purpose": "Geist editorial section headings."
+      },
+      "title": {
+        "displayName": "Form Title",
+        "purpose": "Profile editor headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Geist interface and prose, sized for each context."
+      },
+      "label": {
+        "displayName": "Metadata",
+        "purpose": "Geist Mono step labels and small contextual data."
+      },
+      "editorial": {
+        "displayName": "Editorial Accent",
+        "purpose": "Cormorant Garamond italic emphasis within headings and quotations."
+      }
+    },
+    "shadows": [
+      {
+        "name": "record-preview",
+        "value": "0 10px 24px #314f2526",
+        "purpose": "Selective lift beneath the lavender illustrative record."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.16,1,.3,1)",
+        "purpose": "Shared button, record, and contour easing."
+      },
+      {
+        "name": "button-color",
+        "value": ".2s",
+        "purpose": "Button color changes."
+      },
+      {
+        "name": "button-transform",
+        "value": ".3s",
+        "purpose": "Button hover lift."
+      },
+      {
+        "name": "record-transform",
+        "value": ".6s",
+        "purpose": "Record rotation and lift."
+      },
+      {
+        "name": "contour-transform",
+        "value": "1.8s",
+        "purpose": "Paired contour rotation."
+      },
+      {
+        "name": "connection-dash",
+        "value": "2s",
+        "purpose": "Dashed path connection."
+      },
+      {
+        "name": "reduced-motion-duration",
+        "value": ".01ms",
+        "purpose": "Animation and transition duration under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "wide-min",
+        "value": "1500px"
+      },
+      {
+        "name": "compact-max",
+        "value": "1100px"
+      },
+      {
+        "name": "tablet-max",
+        "value": "800px"
+      },
+      {
+        "name": "phone-max",
+        "value": "600px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Dark Button",
+      "kind": "button",
+      "refersTo": "button-dark",
+      "description": "The implemented dark button control.",
+      "html": "<button class=\"ds-button-dark\" type=\"button\">Find your twin</button>",
+      "css": ".ds-button-dark{display:inline-flex;align-items:center;justify-content:center;gap:24px;min-height:54px;padding:15px 24px;border-radius:6px;border:1px solid transparent;font-family:var(--font-sans,Geist),sans-serif;font-size:14px;font-weight:600;line-height:1.3;background:var(--ink,#19271e);color:var(--paper,#f3f1e8);cursor:pointer;transition:background .2s,color .2s,transform .3s var(--ease,cubic-bezier(.16,1,.3,1))}.ds-button-dark:hover{background:#304c31;transform:translateY(-2px)}.ds-button-dark:active{transform:translateY(0)}.ds-button-dark:focus-visible{outline:2px solid #536f0f;outline-offset:5px}.ds-button-dark:disabled{cursor:wait;opacity:.55}@media(prefers-reduced-motion:reduce){.ds-button-dark{transition-duration:.01ms}.ds-button-dark:hover{transform:none}}"
+    },
+    {
+      "name": "Lime Button",
+      "kind": "button",
+      "refersTo": "button-lime",
+      "description": "The implemented lime button control.",
+      "html": "<button class=\"ds-button-lime\" type=\"button\">Find your twin</button>",
+      "css": ".ds-button-lime{display:inline-flex;align-items:center;justify-content:center;gap:24px;min-height:54px;padding:15px 24px;border-radius:6px;border:1px solid transparent;font-family:var(--font-sans,Geist),sans-serif;font-size:14px;font-weight:600;line-height:1.3;background:var(--lime,#d2fa69);color:var(--ink,#19271e);cursor:pointer;transition:background .2s,color .2s,transform .3s var(--ease,cubic-bezier(.16,1,.3,1))}.ds-button-lime:hover{background:#e0ff99;transform:translateY(-2px)}.ds-button-lime:active{transform:translateY(0)}.ds-button-lime:focus-visible{outline:2px solid #536f0f;outline-offset:5px}.ds-button-lime:disabled{cursor:wait;opacity:.55}@media(prefers-reduced-motion:reduce){.ds-button-lime{transition-duration:.01ms}.ds-button-lime:hover{transform:none}}"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "The implemented outline button control.",
+      "html": "<button class=\"ds-button-outline\" type=\"button\">Edit profile</button>",
+      "css": ".ds-button-outline{display:inline-flex;align-items:center;justify-content:center;gap:24px;min-height:54px;padding:15px 24px;border-radius:6px;border:1px solid #aab49f;font-family:var(--font-sans,Geist),sans-serif;font-size:14px;font-weight:600;line-height:1.3;background:transparent;color:var(--ink,#19271e);cursor:pointer;transition:background .2s,color .2s,transform .3s var(--ease,cubic-bezier(.16,1,.3,1))}.ds-button-outline:hover{background:#e8ebdc;transform:translateY(-2px)}.ds-button-outline:active{transform:translateY(0)}.ds-button-outline:focus-visible{outline:2px solid #536f0f;outline-offset:5px}.ds-button-outline:disabled{cursor:wait;opacity:.55}@media(prefers-reduced-motion:reduce){.ds-button-outline{transition-duration:.01ms}.ds-button-outline:hover{transform:none}}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "The implemented danger button control.",
+      "html": "<button class=\"ds-button-danger\" type=\"button\">Delete account</button>",
+      "css": ".ds-button-danger{display:inline-flex;align-items:center;justify-content:center;gap:24px;min-height:54px;padding:15px 24px;border-radius:6px;border:1px solid transparent;font-family:var(--font-sans,Geist),sans-serif;font-size:14px;font-weight:600;line-height:1.3;background:var(--danger,#a02930);color:#fff;cursor:pointer;transition:background .2s,color .2s,transform .3s var(--ease,cubic-bezier(.16,1,.3,1))}.ds-button-danger:hover{transform:translateY(-2px)}.ds-button-danger:active{transform:translateY(0)}.ds-button-danger:focus-visible{outline:2px solid #536f0f;outline-offset:5px}.ds-button-danger:disabled{cursor:wait;opacity:.55}@media(prefers-reduced-motion:reduce){.ds-button-danger{transition-duration:.01ms}.ds-button-danger:hover{transform:none}}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Cream input with a quiet border and olive focus.",
+      "html": "<label class=\"ds-label\">Display name<input class=\"ds-field\" placeholder=\"Your name\" type=\"text\"></label>",
+      "css": ".ds-label{display:flex;flex-direction:column;gap:9px;font-family:var(--font-sans,Geist),sans-serif;font-size:12px;font-weight:500;line-height:1.45;color:var(--ink,#19271e)}.ds-field{width:100%;min-height:47px;border:1px solid #adb79f;background:var(--white,#fcfbf6);color:var(--ink,#19271e);border-radius:5px;padding:12px 13px;font-family:inherit;font-size:13px;line-height:1.5;transition:border-color .2s}.ds-field:hover{border-color:#788a65}.ds-field:focus{border-color:#536f0f}.ds-field:focus-visible{outline:2px solid #536f0f;outline-offset:5px}.ds-field::placeholder{color:#757d6e;opacity:1}@media(max-width:600px){.ds-field{font-size:16px;padding:12px;min-height:48px}}"
+    },
+    {
+      "name": "Account Navigation",
+      "kind": "nav",
+      "description": "Text navigation with an underlined current page.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Your account\"><a href=\"#matches\" aria-current=\"page\">Your matches</a><a href=\"#profile\">Your profile</a></nav>",
+      "css": ".ds-nav{display:flex;align-items:center;gap:34px;font-family:var(--font-sans,Geist),sans-serif;font-size:13px;font-weight:500;color:var(--ink,#19271e)}.ds-nav a{padding:10px 0;color:inherit;text-decoration:none;border-bottom:2px solid transparent}.ds-nav a:hover{color:#4b6c18}.ds-nav a[aria-current=page]{border-bottom-color:var(--ink,#19271e)}.ds-nav a:focus-visible{outline:2px solid #536f0f;outline-offset:5px}@media(max-width:800px){.ds-nav{gap:23px;font-size:11px}}@media(max-width:600px){.ds-nav{gap:14px;font-size:10px}}"
+    },
+    {
+      "name": "Artist Chips",
+      "kind": "chip",
+      "refersTo": "artist-chip",
+      "description": "Descriptive artist labels; shared labels have a pale green fill.",
+      "html": "<div class=\"ds-chips\"><span>Artist</span><span class=\"ds-shared\">Shared artist</span></div>",
+      "css": ".ds-chips{display:flex;flex-wrap:wrap;gap:6px;font-family:var(--font-sans,Geist),sans-serif;color:var(--ink,#19271e)}.ds-chips>span{display:flex;align-items:center;gap:4px;border:1px solid var(--line,#cbd0bf);padding:5px 8px;border-radius:4px;font-size:11px;line-height:1.5}.ds-chips>span.ds-shared{background:#e1efc5;border-color:#c4d5a7}@media(max-width:600px){.ds-chips{gap:5px}.ds-chips>span{padding:5px 6px}}"
+    },
+    {
+      "name": "Match Card",
+      "kind": "card",
+      "refersTo": "match-card",
+      "description": "Flat result surface with initials and expandable explanation; the preview contains no fabricated participant or score.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-initial\" aria-hidden=\"true\">A</div><div class=\"ds-card-body\"><h2>Match card</h2><p>Your participant information appears here.</p><details class=\"ds-details\"><summary>Why this match?</summary><p>Shared artists and reviewed clues appear in this explanation.</p></details></div></article>",
+      "css": ".ds-card{display:flex;gap:20px;padding:25px;background:var(--white,#fcfbf6);color:var(--ink,#19271e);border:1px solid #cbd2be;border-radius:var(--radius,12px);font-family:var(--font-sans,Geist),sans-serif}.ds-initial{width:55px;height:67px;flex-shrink:0;display:grid;place-items:center;background:var(--lime,#d2fa69);font-family:var(--font-editorial,\"Cormorant Garamond\"),serif;font-size:43px;line-height:1}.ds-card-body{min-width:0;flex:1}.ds-card h2{margin:0;font-size:23px;font-weight:550;line-height:1.15;letter-spacing:-.04em;overflow-wrap:anywhere}.ds-card p{font-size:12px;line-height:1.65;color:var(--muted,#5b6359)}.ds-details{border-top:1px solid var(--line,#cbd0bf);margin-top:20px;padding-top:15px}.ds-details summary{font-size:12px;font-weight:500;cursor:pointer}.ds-details summary:focus-visible{outline:2px solid #536f0f;outline-offset:5px}@media(max-width:600px){.ds-card{padding:20px 16px;gap:12px;border-radius:10px}.ds-initial{width:39px;height:49px;font-size:33px}.ds-card h2{font-size:21px}.ds-details summary,.ds-details p{font-size:11px}}"
+    },
+    {
+      "name": "Upload Zone",
+      "kind": "custom",
+      "refersTo": "upload-zone",
+      "description": "Dashed private-upload region, with lime reserved for the active drag state.",
+      "html": "<div class=\"ds-upload\"><strong>Your Wrapped goes here.</strong><p>Upload screenshots, then review the extracted text.</p><button class=\"ds-upload-button\" type=\"button\">Choose images</button><small>Your source images stay private.</small></div>",
+      "css": ".ds-upload{border:1px dashed #82956b;background:#e8eddb;padding:28px;display:flex;align-items:center;flex-direction:column;text-align:center;border-radius:var(--radius,12px);transition:background .2s;font-family:var(--font-sans,Geist),sans-serif;color:var(--ink,#19271e)}.ds-upload.ds-dragging{background:var(--lime,#d2fa69)}.ds-upload>strong{font-size:19px;letter-spacing:-.025em;font-weight:500;margin-top:13px}.ds-upload p{font-size:11px;line-height:1.65;color:var(--muted,#5b6359);margin-top:7px}.ds-upload small{font-size:9px;color:var(--muted,#5b6359)}.ds-upload-button{margin:18px 0 12px;min-height:54px;padding:15px 24px;border:1px solid #aab49f;border-radius:6px;background:transparent;color:inherit;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:background .2s,transform .3s var(--ease,cubic-bezier(.16,1,.3,1))}.ds-upload-button:hover{background:#e8ebdc;transform:translateY(-2px)}.ds-upload-button:active{transform:translateY(0)}.ds-upload-button:focus-visible{outline:2px solid #536f0f;outline-offset:5px}@media(prefers-reduced-motion:reduce){.ds-upload,.ds-upload-button{transition-duration:.01ms}.ds-upload-button:hover{transform:none}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Paired topographic landscapes",
+    "overview": "Warm paper, dark green ink, vivid lime, and lavender create an editorial music atlas. Large sans-serif headings meet italic serif accents; small monospaced metadata gives illustrations and listening information a precise caption voice.\n\nThe landing page is expressive and spacious. Account, profile, and match screens retain the same palette and typography with quieter fields, rules, and compact data. The visual system belongs to an independent community project inspired by Wrapped 2026.",
+    "keyCharacteristics": [
+      "Oversized Geist headings with Cormorant italic emphasis.",
+      "Warm paper surfaces with ink rules and lime actions.",
+      "Organic contour artwork beside orderly forms and metadata.",
+      "Flat functional panels, with selective lift in the illustrated record."
+    ],
+    "rules": [],
+    "dos": [
+      "Do use local Geist for interface text, Geist Mono for metadata, and Cormorant italic for editorial emphasis.",
+      "Do retain paper and ink across landing, account, profile, and result screens.",
+      "Do use clear rules, labeled states, and visible keyboard focus in functional surfaces.",
+      "Do preserve the stacked phone layouts and reduced-motion behavior."
+    ],
+    "donts": [
+      "Don't replace functional panels with a universal shadow treatment.",
+      "Don't turn illustrative connections into fabricated match scores or people.",
+      "Don't apply the ornamental serif voice to routine input text or metadata."
+    ]
+  }
+}

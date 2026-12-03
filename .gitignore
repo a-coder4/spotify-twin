@@ -1,0 +1,14 @@
+node_modules/
+.next/
+.next-e2e/
+penumbra-website/
+.env*
+!.env.example
+data/
+.original-copy/
+test-results/
+playwright-report/
+*.tsbuildinfo
+.impeccable/review/
+.impeccable/mocks/
+*.log
