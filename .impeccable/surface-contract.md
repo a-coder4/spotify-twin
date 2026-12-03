@@ -1,17 +1,17 @@
-# Landing and matching application
+# One-page twin finder
 
-Mode: Persuade at /; Operate at /profile and /matches. Code-first confirmed by user.
+Mode: Persuade then Operate on a single page at /. /privacy is the only other page. Code-first confirmed by user.
 
-Direction seed a21b45dd. The user-pinned Wrapped 2026 globe/topography reference governs. Seven grounded candidates: concert-tour map, record-sleeve typography, annual listening atlas, festival wayfinding, paired topographic landscapes, listening receipt, music fanzine. Assigned fifth candidate: paired topographic landscapes. Palette: warm paper, ink green, chartreuse, pale lavender; locally hosted Geist and editorial italic Cormorant.
+The user-pinned Wrapped 2026 references govern: the artist share cards, the "2026 Wrapped" wordmark over thermal blobs, and the "Your sound status" story screen. Direction: Wrapped 2026, after dark. Palette: near-black, periwinkle type, and a backdrop ramp of indigo, ice, green and amber. Locally hosted Archivo (widest, heaviest cut) and Geist.
 
-FIRST VIEWPORT: An editorial music headline beside a full-height topographic field. Two organic contour regions represent listeners; a dashed connection crosses their common field. Dark legible labels, honest illustrative preview, one prominent signup action.
+FORM: Three cards. Your twin: a box for everything on "My Audio Twin", "From your twin's library" and "How we're connected", all filled from screenshots. About you: typed by the visitor, never filled from a screenshot; only age and star sign are required. Say hello: an optional Spotify profile link, consent, and a centred submit button with nothing beside it. Countries are chosen from a selector. The visitor's own top artists, songs and genres are not asked for.
 
-VISITOR PATH: See the connection, understand upload/review/match, create an account, add personal context, privately upload screenshots and review OCR, add twin clues, opt in, see real explained results.
+FIRST VIEWPORT: The live thermal backdrop fills the screen. An outlined, italic "Find my twin" runs across it, with a floating dark card beneath that explains the task and starts the form.
 
-SIGNATURE INTERACTION: The preview toggles two contour regions into a shared frequency, changing the connection and caption; reduced-motion retains the complete static state. No fabricated person, score or population count.
+VISITOR PATH: Read the headline, drop in screenshots of the three Audio Twin screens (or, below an "or" divider, type what they say), check the boxes they filled in, describe yourself, optionally leave a Spotify link and a private email, consent, search. The result appears underneath: a possible twin, or "Not here yet" with an email alert. Returning on another device: enter that email under "Been here before?", open the link it is sent, and the answers are back in their boxes to change or remove. No account at any point.
 
-CROSS-SURFACE REACH: Slim navigation, strong left typography, ruled data, low-chrome cream forms, lime progress and actions, separate labeled clue and taste scores. Quiet form and error states retain typography and palette.
+SIGNATURE MOTION: Blobs flow slowly like liquid while a circling light moves their sheen. Every component above them bobs a few pixels, each on its own beat, and holds still while focused. Reduced motion gets one still frame and no bobbing.
 
-QUALITY BAR: Dense-to-quiet pacing, local font fidelity, designed empty/loading/error states, mobile layouts, real security and data persistence, account deletion and OCR review. No unconsented public images.
+QUALITY BAR: Legible text over a moving backdrop, designed empty, loading and error states, phone layouts, real persistence, removal on request, screenshots that never leave the device. No fabricated people, scores or counts.
 
-RISKS AND CHALLENGERS: Alphabet storm, film processing, sleeve band, transit mural, nixie counter and cracktro all declined on product clarity and user-pinned reference compatibility. Keep alphabet's type scale discipline, film's sequencing discipline, sleeve's dense/quiet contrast, transit's explicit state labels, counter's honest numerical precision, cracktro's content hierarchy without importing their motifs. An app cannot confirm an official twin; results must say possible match. Hosting remains unconfigured.
+RISKS: An app cannot confirm an official twin; results must say possible twin. Email needs operator-supplied SMTP credentials, and storage a Firebase service account key. Perpetual motion must stay slight enough not to tire or distract. Hosting is Vercel, set up by the operator.

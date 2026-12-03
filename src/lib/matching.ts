@@ -1,154 +1,180 @@
+import { findCountry, normalize } from "./countries";
 import type { Profile, PublicProfile, TwinMatch } from "./types";
 
-export function normalize(value: string) {
-  return value
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("en")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-}
-function intersection(left: string[], right: string[]) {
-  const rightNames = new Set(right.map(normalize));
-  return left.filter(
-    (name, index) =>
-      rightNames.has(normalize(name)) &&
-      left.findIndex((other) => normalize(other) === normalize(name)) === index,
-  );
-}
-function similarity(left: string[], right: string[]) {
-  if (!left.length || !right.length) return 0;
-  const all = new Set([...left, ...right].map(normalize));
-  return intersection(left, right).length / all.size;
-}
-function clueComparison(
-  source: Profile,
-  candidate: Profile,
-  reciprocal = false,
-) {
+export { normalize };
+const listing = new Intl.ListFormat("en", { type: "conjunction" });
+
+// Both country boxes are chosen from one list; this also keeps older, typed answers comparable.
+const country = (value: string) => findCountry(value) ?? normalize(value);
+
+const fields = [
+  ["city", "city", 3],
+  ["country", "country", 2],
+  ["age", "age", 2],
+  ["starSign", "star sign", 1],
+  ["listeningTime", "listening time", 1],
+  ["joinedYear", "Spotify join year", 1],
+  ["joinedMonth", "join month", 1],
+] as const;
+
+/** How well `candidate` fits what `source` was told about their twin. */
+function clueComparison(source: Profile, candidate: Profile) {
   const clues = source.twinClues;
+  const sameCountry =
+    !!clues.country && country(clues.country) === country(candidate.country);
   let earned = 0;
   let available = 0;
   let compared = 0;
-  const evidence: string[] = [];
-  const fields = [
-    ["city", "city", 3],
-    ["country", "country", 2],
-    ["age", "age", 2],
-    ["starSign", "star sign", 1],
-    ["listeningTime", "listening time", 1],
-    ["joinedYear", "Spotify join year", 1],
-  ] as const;
+  const matched: string[] = [];
   for (const [key, label, weight] of fields) {
     const expected = clues[key];
-    if (expected === null || expected === "") continue;
     const actual = candidate[key];
+    if (expected === null || expected === "") continue;
     if (actual === null || actual === "") continue;
+    const agrees =
+      key === "age"
+        ? // A birthday may have passed since Wrapped took its snapshot.
+          Math.abs(Number(expected) - Number(actual)) <= 1
+        : key === "country"
+          ? sameCountry
+          : normalize(String(expected)) === normalize(String(actual));
+    // Few people remember the month they signed up, so it can only ever help:
+    // it counts when it agrees (and the years do), and is ignored otherwise.
+    if (
+      key === "joinedMonth" &&
+      (!agrees || clues.joinedYear !== candidate.joinedYear)
+    )
+      continue;
     available += weight;
     compared++;
-    if (
-      actual !== null &&
-      actual !== "" &&
-      normalize(String(expected)) === normalize(String(actual))
-    ) {
+    if (agrees) {
       earned += weight;
-      evidence.push(
-        reciprocal
-          ? `Their twin's ${label} matches yours`
-          : `Matches your twin's ${label}`,
-      );
+      matched.push(label);
     }
+    // The card says "located close to", so the next town over is a near miss,
+    // not a flat contradiction.
+    else if (key === "city" && sameCountry) earned += 1;
   }
-  if (clues.song && candidate.topSongs.length) {
-    available += 3;
-    compared++;
-    if (
-      candidate.topSongs.some(
-        (song) => normalize(song) === normalize(clues.song),
-      )
-    ) {
-      earned += 3;
-      evidence.push(
-        reciprocal
-          ? "Your top song matches their twin clue"
-          : "Your twin’s song appears in their top tracks",
-      );
-    }
-  }
-  return { earned, available, compared, evidence };
+  return { earned, available, compared, matched };
 }
-export function publicProfile(profile: Profile): PublicProfile {
+
+/**
+ * Comparing a listener with everyone who has joined would mean reading the
+ * whole database on every search. Star sign and age are the two things every
+ * listener must give and every Audio Twin card shows, so each listener is filed
+ * under theirs, and under their twin's, and a search only reads the listeners
+ * filed where it could match.
+ */
+const searchKey = (starSign: string, age: number) =>
+  `${normalize(starSign)}|${age}`;
+/** Where a listener is filed. `twin` is blank until they give their twin's age and star sign. */
+export function keysOf(profile: Profile) {
+  const { starSign, age } = profile.twinClues;
+  return {
+    self: profile.age === null ? "" : searchKey(profile.starSign, profile.age),
+    twin: starSign && age !== null ? searchKey(starSign, age) : "",
+  };
+}
+// A year either way, the same allowance the comparison makes.
+const around = (key: string) => {
+  if (!key) return [];
+  const [starSign, age] = key.split("|");
+  return [-1, 0, 1].map((shift) => searchKey(starSign, Number(age) + shift));
+};
+/**
+ * Who to compare a listener with: anyone filed as fitting their twin (`self`),
+ * and anyone whose own twin is filed as fitting them (`twin`).
+ */
+export function keysToSearch(profile: Profile) {
+  const keys = keysOf(profile);
+  return { self: around(keys.twin), twin: around(keys.self) };
+}
+
+// Words every "How we're connected" card shares; what is left is the two
+// listeners' own artists, genre, song and play count.
+const filler = new Set(
+  "a an and are as at both by each for from has have in is it more of on our than the times to top we with without you your".split(
+    " ",
+  ),
+);
+const distinctive = (text: string) =>
+  new Set(
+    normalize(text)
+      .split(" ")
+      .filter((word) => word && !filler.has(word)),
+  );
+/**
+ * Twins are shown the same "How we're connected" card, so two that read alike
+ * are strong evidence. Wording is compared loosely enough to survive a
+ * screenshot being misread by a letter or two.
+ */
+export function sameConnection(left: string, right: string) {
+  const a = distinctive(left);
+  const b = distinctive(right);
+  if (a.size < 3 || b.size < 3) return false;
+  let shared = 0;
+  for (const word of a) if (b.has(word)) shared++;
+  return shared / (a.size + b.size - shared) >= 0.75;
+}
+const CONNECTION_WEIGHT = 4;
+
+/**
+ * A twin needs at least this many clues agreeing, and this share of everything
+ * that could be compared. Two matching facts and a contradiction is not a twin.
+ */
+export const TWIN_MIN_MATCHES = 3;
+export const TWIN_MIN_FIT = 80;
+
+/** Contact links are for possible twins only; everyone else sees a name and a rough location. */
+export function publicProfile(
+  profile: Profile,
+  withContact = false,
+): PublicProfile {
   return {
     id: profile.id,
     name: profile.name,
     city: profile.city,
     country: profile.country,
-    bio: profile.bio,
-    topArtists: profile.topArtists,
-    topSongs: profile.topSongs,
-    genres: profile.genres,
-    spotifyUrl: profile.shareContact ? profile.spotifyUrl : "",
-    instagram: profile.shareContact ? profile.instagram : "",
+    spotifyUrl: withContact ? profile.spotifyUrl : "",
   };
 }
 export function matchProfiles(source: Profile, candidate: Profile): TwinMatch {
-  const sharedArtists = intersection(source.topArtists, candidate.topArtists);
-  const sharedSongs = intersection(source.topSongs, candidate.topSongs);
-  const sharedGenres = intersection(source.genres, candidate.genres);
-  const parts = [
-    { a: source.topArtists, b: candidate.topArtists, weight: 60 },
-    { a: source.topSongs, b: candidate.topSongs, weight: 25 },
-    { a: source.genres, b: candidate.genres, weight: 15 },
-  ];
-  const denominator = parts.reduce(
-    (total, p) => total + (p.a.length && p.b.length ? p.weight : 0),
-    0,
-  );
-  const tasteScore = denominator
-    ? Math.round(
-        (parts.reduce(
-          (total, p) => total + similarity(p.a, p.b) * p.weight,
-          0,
-        ) /
-          denominator) *
-          100,
-      )
-    : 0;
   const forward = clueComparison(source, candidate);
-  const reverse = clueComparison(candidate, source, true);
-  const clueDenominator = forward.available + reverse.available;
-  const clueScore = clueDenominator
-    ? Math.round(((forward.earned + reverse.earned) / clueDenominator) * 100)
+  const reverse = clueComparison(candidate, source);
+  // Typed from memory or cropped, the two cards may differ, so like the join
+  // month this only counts when it agrees.
+  const connected = sameConnection(
+    source.twinClues.connection,
+    candidate.twinClues.connection,
+  );
+  const bonus = connected ? CONNECTION_WEIGHT : 0;
+  const available = forward.available + reverse.available + bonus;
+  const score = available
+    ? Math.round(((forward.earned + reverse.earned + bonus) / available) * 100)
     : 0;
-  const score =
-    clueDenominator && denominator
-      ? Math.round(clueScore * 0.7 + tasteScore * 0.3)
-      : clueDenominator
-        ? clueScore
-        : tasteScore;
-  const evidence = [...forward.evidence, ...reverse.evidence];
-  if (sharedArtists.length)
-    evidence.push(
-      `${sharedArtists.length} shared top artist${sharedArtists.length === 1 ? "" : "s"}`,
-    );
-  if (sharedSongs.length)
-    evidence.push(
-      `${sharedSongs.length} shared top song${sharedSongs.length === 1 ? "" : "s"}`,
-    );
-  if (sharedGenres.length)
-    evidence.push(
-      `${sharedGenres.length} shared genre${sharedGenres.length === 1 ? "" : "s"}`,
-    );
+  const matched =
+    forward.matched.length + reverse.matched.length + (connected ? 1 : 0);
+  // One line per direction keeps a strong match readable instead of a wall of ticks.
+  const evidence: string[] = [];
+  if (connected)
+    evidence.push("Your “How we’re connected” cards say the same thing");
+  if (forward.matched.length)
+    evidence.push(`They fit your twin’s ${listing.format(forward.matched)}`);
+  if (reverse.matched.length)
+    evidence.push(`You fit their twin’s ${listing.format(reverse.matched)}`);
+  const isTwin = matched >= TWIN_MIN_MATCHES && score >= TWIN_MIN_FIT;
+  const { song, songArtist, songPlays, connection } = candidate.twinClues;
   return {
-    profile: publicProfile(candidate),
+    profile: publicProfile(candidate, isTwin),
     score,
-    tasteScore,
-    clueScore,
-    tasteAvailable: denominator > 0,
-    cluesCompared: forward.compared + reverse.compared,
-    sharedArtists,
-    sharedSongs,
-    sharedGenres,
+    matched,
+    cluesCompared: forward.compared + reverse.compared + (connected ? 1 : 0),
+    isTwin,
+    sameConnection: connected,
     evidence,
+    theirCard:
+      isTwin && (song || connection)
+        ? { song, songArtist, songPlays, connection }
+        : null,
   };
 }

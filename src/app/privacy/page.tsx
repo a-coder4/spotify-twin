@@ -1,69 +1,95 @@
-import { Header, Footer } from "@/components/brand";
 import Link from "next/link";
+import { Header, Footer } from "@/components/brand";
 export const metadata = { title: "Privacy & your data" };
 export default function Privacy() {
   return (
     <>
-      <Header simple />
-      <main id="main" className="prose-page shell">
-        <Link href="/" className="back-link">
-          Back to the music
-        </Link>
-        <h1>
-          Your taste.
-          <br />
-          <em>Your choice.</em>
-        </h1>
-        <p className="prose-intro">
-          Here’s what happens to the information you share with Spotify Twin.
-        </p>
-        <h2>What we collect</h2>
-        <p>
-          Your account email and password hash, profile details, listening
-          information, Audio Twin clues, and the Wrapped images you upload. Your
-          password is hashed; it is never stored as readable text. A session
-          cookie keeps you signed in.
-        </p>
-        <h2>What other people see</h2>
-        <p>
-          You decide whether to make your profile discoverable. Discoverable
-          profiles share your name, general location, music, and the basic clues
-          needed for matching. Email and original screenshots are private.
-          Spotify and Instagram links appear only when you turn on contact
-          sharing. Use a display name and only share details you are comfortable
-          making visible to other participants.
-        </p>
-        <h2>How screenshots are used</h2>
-        <p>
-          Your browser can read image text using locally served OCR software.
-          You review the extracted text before applying details. Saved images
-          are stored on our server, accessible only to your signed-in account.
-          Image metadata is stripped from saved files.
-        </p>
-        <h2>How matches work</h2>
-        <p>
-          We compare artists, songs and genres, plus the Audio Twin clues you
-          enter. Results explain shared details. These are estimates based on
-          self-reported information, not confirmation of an official Spotify
-          match. We do not access your Spotify listening history.
-        </p>
-        <h2>Your controls</h2>
-        <p>
-          In your profile, you can correct information, remove an upload, hide
-          your profile, download your data, or permanently delete your account
-          and its saved images. Information remains stored until you remove it.
-          Deleted information may remain in operator backups until those backups
-          expire.
-        </p>
-        <h2>A community for adults</h2>
-        <p>
-          You must be at least 18 to join the matching pool. This is an
-          independent project and is not affiliated with or endorsed by Spotify.
-          We don’t use advertising cookies or analytics trackers.
-        </p>
-        <Link className="button button-dark" href="/profile">
-          Manage my data
-        </Link>
+      <Header />
+      <main id="main" className="shell lone">
+        <article className="card prose">
+          <Link href="/" className="text-button">
+            ← Back to the search
+          </Link>
+          <span className="tag">Privacy</span>
+          <h1 className="mega">Your taste, your call</h1>
+          <p className="lede">
+            There are no accounts here. This is what happens to what you type
+            in.
+          </p>
+          <h2>What we keep</h2>
+          <p>
+            The answers you submit: your age and star sign, and whichever of
+            your display name, city, country, listening time, Spotify join date,
+            Spotify profile link and email address you choose to give, along
+            with what Wrapped told you about your twin: where they are, their
+            age, star sign, listening time and join date, the song from their
+            library, and your “How we’re connected” text. A random cookie ties
+            this browser to those answers so you can come back, edit them, or
+            delete them. Nothing is saved until you press “Find my twin”. It is
+            kept in a Google Cloud Firestore database that only this site’s
+            server can read.
+          </p>
+          <h2>Your screenshots never leave your device</h2>
+          <p>
+            Screenshots are read by text-recognition software that runs inside
+            your browser. The images are not uploaded, and they are gone when
+            you close the page. Only the text you leave in the form is sent.
+          </p>
+          <h2>Who sees what</h2>
+          <p>
+            Listeners you match with can see your display name, city and
+            country, if you gave them. A possible twin also sees your Spotify
+            profile link, the song Wrapped gave you from your twin’s library,
+            and your “How we’re connected” text, so they can tell whether it is
+            really them. Your age, star sign and the other details are used for
+            matching and are not displayed, though a match is told which of
+            their clues you fit.
+          </p>
+          <h2>Your email</h2>
+          <p>
+            Leaving an email address is optional, and it is never shown to
+            anyone, your twin included. It is used for two things only: one
+            message when someone matching your twin’s description joins, and a
+            link back to your answers when you ask for one. Both messages
+            contain a private link that opens your answers without a password,
+            so treat it like a key and don’t forward it. You can remove your
+            address at any time.
+          </p>
+          <h2>Coming back on another device</h2>
+          <p>
+            Under “Been here before?”, enter the address you left and we email
+            it a link that works for one hour. Opening it fills the page with
+            what you saved, so you can change it or remove yourself. Typing an
+            address shows nothing on the page, and we don’t say whether it is in
+            the search, so nobody can use it to look you up.
+          </p>
+          <h2>How matches work</h2>
+          <p>
+            We compare what Wrapped told you about your twin with other
+            listeners’ details, and theirs with yours, and check whether your
+            “How we’re connected” screens say the same thing. Results are
+            estimates from what people entered. They are not confirmed by
+            Spotify, and we never access your Spotify account.
+          </p>
+          <h2>Removing your data</h2>
+          <p>
+            “Remove me from the search” deletes your answers and your email
+            address straight away, and every browser and emailed link that
+            opened them stops working. If you no longer have the browser you
+            used, the link we email you gets you to the same button. Without
+            either, the site has no way to tell which answers are yours, so
+            leave an email if you might want to come back from somewhere else.
+          </p>
+          <h2>For adults</h2>
+          <p>
+            You must be 18 or older to join the search. This is an independent
+            fan project, not affiliated with or endorsed by Spotify. There are
+            no advertising cookies or analytics trackers.
+          </p>
+          <Link className="button button-primary" href="/">
+            Find my twin
+          </Link>
+        </article>
       </main>
       <Footer />
     </>

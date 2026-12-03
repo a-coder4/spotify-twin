@@ -1,0 +1,145 @@
+import { createTransport } from "nodemailer";
+
+/**
+ * Email goes out over SMTP, which every provider speaks (Gmail, Resend, Brevo,
+ * Amazon SES...). SMTP_HOST and EMAIL_FROM switch it on; SMTP_USER and
+ * SMTP_PASSWORD are whatever that provider issues.
+ */
+function settings() {
+  const {
+    SMTP_HOST: host,
+    SMTP_PORT: port,
+    SMTP_USER: user,
+    SMTP_PASSWORD: pass,
+    EMAIL_FROM: from,
+  } = process.env;
+  return host && from
+    ? { host, port: Number(port) || 465, user, pass, from }
+    : null;
+}
+/**
+ * The public address every emailed link starts with. It is never taken from the
+ * request, so a forged Host header cannot point someone's link at another site.
+ */
+export function linkOrigin() {
+  if (process.env.APP_ORIGIN) return process.env.APP_ORIGIN.replace(/\/+$/, "");
+  // Vercel sets this to the project's production domain on every deployment.
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  return vercel ? `https://${vercel}` : null;
+}
+export function emailReady() {
+  return settings() !== null && linkOrigin() !== null;
+}
+
+export interface Email {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}
+/** `refused` means the address itself was turned down, so trying again is pointless. */
+export type Delivery = "sent" | "refused" | "failed";
+
+/** Never throws, and never logs the address. */
+export async function sendEmail(message: Email): Promise<Delivery> {
+  const config = settings();
+  if (!config) return "failed";
+  const transport = createTransport({
+    host: config.host,
+    port: config.port,
+    // 465 is encrypted from the first byte; other ports upgrade once connected.
+    secure: config.port === 465,
+    auth: config.user ? { user: config.user, pass: config.pass } : undefined,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
+  });
+  try {
+    await transport.sendMail({ from: config.from, ...message });
+    return "sent";
+  } catch (error) {
+    const { code, responseCode } = error as {
+      code?: string;
+      responseCode?: number;
+    };
+    console.error(
+      `spotifindmytwin: an email could not be sent (${code || "unknown error"}${responseCode ? `, SMTP ${responseCode}` : ""}).`,
+    );
+    return code === "EENVELOPE" && Number(responseCode) >= 500
+      ? "refused"
+      : "failed";
+  } finally {
+    transport.close();
+  }
+}
+
+// Each link sits on a line of its own, where mail apps reliably make it clickable.
+const plain = (paragraphs: string[]) => `${paragraphs.join("\n\n")}\n`;
+const button = (url: string, label: string) =>
+  `<a href="${url}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#5d4bf2;color:#ffffff;font-weight:700;text-decoration:none">${label}</a>`;
+/** Nothing typed by a visitor goes into these: only fixed wording, dates and our own links. */
+const page = (intro: string, action: string, notes: string[]) =>
+  `<div style="max-width:520px;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-size:16px;line-height:1.55;color:#1c1830"><p>${intro}</p><p>${action}</p>${notes
+    .map((note) => `<p style="font-size:14px;color:#5b5675">${note}</p>`)
+    .join("")}</div>`;
+
+/** The one message a listener asked for: someone fitting their twin has joined. */
+export function twinAlertEmail(to: string, link: string): Email {
+  const intro =
+    "Someone matching your Audio Twin’s description just joined spotifindmytwin.";
+  const care =
+    "This link opens your result without a password, so don’t forward it. It works for 30 days.";
+  const why =
+    "You’re getting this because you left this address to hear when your twin turned up. It’s the only email you’ll get about it. To stop hearing from us, open the link and choose “Remove my email”, or “Remove me from the search” to delete everything.";
+  return {
+    to,
+    subject: "Someone matching your Audio Twin just joined",
+    text: plain([intro, `See who it is:\n${link}`, care, why]),
+    html: page(intro, button(link, "See who it is"), [care, why]),
+  };
+}
+
+/** The way back in from a new device: a link to each set of answers saved under the address. */
+export function returnEmail(
+  to: string,
+  links: { url: string; saved: string }[],
+): Email {
+  const several = links.length > 1;
+  const intro = several
+    ? `This address is on ${links.length} sets of answers on spotifindmytwin. Each link opens one of them, so you can change it or remove it from the search.`
+    : "Here’s the link back to your answers on spotifindmytwin. It opens them so you can change them or remove yourself from the search.";
+  const care = `${several ? "The links work" : "It works"} for one hour, and anyone who has ${several ? "one" : "it"} can use it, so don’t forward ${several ? "them" : "it"}.`;
+  const ignore =
+    "If you didn’t ask for this, you can ignore it. Nothing has been changed.";
+  const label = (saved: string) =>
+    `Answers saved on ${new Date(saved).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    })}`;
+  return {
+    to,
+    subject: "Your link back to spotifindmytwin",
+    text: plain([
+      intro,
+      ...links.map(({ url, saved }) =>
+        several ? `${label(saved)}:\n${url}` : url,
+      ),
+      care,
+      ignore,
+    ]),
+    html: page(
+      intro,
+      several
+        ? links
+            .map(
+              ({ url, saved }) =>
+                `<a href="${url}" style="color:#5d4bf2;font-weight:700">${label(saved)}</a>`,
+            )
+            .join("<br>")
+        : button(links[0].url, "Open my answers"),
+      [care, ignore],
+    ),
+  };
+}

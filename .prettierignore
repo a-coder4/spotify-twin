@@ -1,0 +1,4 @@
+# Vendored OCR runtime and generated files: not ours to reformat.
+public/ocr/
+next-env.d.ts
+.impeccable/config.json

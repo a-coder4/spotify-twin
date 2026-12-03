@@ -1,60 +1,155 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseWrappedText } from "../src/lib/ocr";
+import { parseTwinCards } from "../src/lib/ocr";
 
-test("extracts ranked sections and explicit minutes without treating rank as age", () => {
-  const result = parseWrappedText(
-    `2026 Wrapped\nYour Top Artists\n1. Rosalía\n2. Frank Ocean\n3. SZA\nTop Songs\n1 Pink + White\n2. Snooze\nYour Top 5 Genres\n1. R&B\n2. Indie pop\nYou listened for 48,321 minutes`,
-  );
-  assert.deepEqual(result.topArtists, ["Rosalía", "Frank Ocean", "SZA"]);
-  assert.deepEqual(result.topSongs, ["Pink + White", "Snooze"]);
-  assert.deepEqual(result.genres, ["R&B", "Indie pop"]);
-  assert.equal(result.minutes, 48321);
-  assert.equal(result.twinClues, undefined);
-});
+// Recognised text arrives in one of two shapes depending on the image: the two
+// columns of the card merged into rows, or every block on a line of its own.
+const twinInRows = `My Audio Twin
+Located closeto:
+Lyon, France
+Age Star sign
+27 Scorpio
+Usually listens Joined Spotify
+Morning March
+2015
+_ SPOTIFY.COM/WRAPPED.
+( f`;
+const twinInBlocks = `Ce)
 
-test("only extracts twin details from labelled Audio Twin sections", () => {
-  const result = parseWrappedText(
-    `Your Audio Twin\nCity: Montréal\nCountry: Canada\nAge: 24\nStar sign: Virgo\nListening time: Late night\nJoined Spotify: 2018\nGift song: Good Days`,
-  );
-  assert.deepEqual(result.twinClues, {
-    city: "Montréal",
-    country: "Canada",
-    age: 24,
-    starSign: "Virgo",
-    listeningTime: "late night",
-    joinedYear: 2018,
-    song: "Good Days",
+My Audio Twin
+
+Located close to:
+
+Lyon, France
+
+Age
+
+Star sign
+
+27
+
+Scorpio
+
+Usually listens
+
+Joined Spotify
+
+Morning
+
+March
+
+2015
+
+—
+
+IFY.COM/WRA`;
+const twin = {
+  city: "Lyon",
+  country: "France",
+  age: 27,
+  starSign: "Scorpio",
+  listeningTime: "morning",
+  joinedMonth: 3,
+  joinedYear: 2015,
+};
+
+test("reads every detail on the Audio Twin card, however its columns came out", () => {
+  assert.deepEqual(parseTwinCards(twinInRows), {
+    cards: ["twin"],
+    clues: twin,
   });
-  assert.equal(parseWrappedText("Age: 24\nCity: Berlin").twinClues, undefined);
+  assert.deepEqual(parseTwinCards(twinInBlocks).clues, twin);
 });
 
-test("does not invent details from bare numbers, locations, or zodiac names", () => {
+test("keeps the join year apart from the age, and forgives a misread letter", () => {
+  const { clues } = parseTwinCards(
+    `My Audio Twin\nLocated close to: São Paulo, Brazil\nAge Star sign\n102 Sagitarius\nUsually listens Joined Spotify\nLate night Novernber\n2009`,
+  );
+  assert.deepEqual(clues, {
+    city: "São Paulo",
+    country: "Brazil",
+    age: 102,
+    starSign: "Sagittarius",
+    listeningTime: "late night",
+    joinedMonth: 11,
+    joinedYear: 2009,
+  });
+  // A place name long enough to wrap after its comma.
   assert.deepEqual(
-    parseWrappedText("Audio Twin\n24\nBerlin\nLeo\n2024\nMusic for all"),
-    {},
+    parseTwinCards("Located close to:\nSan Francisco,\nUnited States\nAge\n44")
+      .clues,
+    { city: "San Francisco", country: "United States", age: 44 },
   );
+  // The country box is a list, so the country is matched to it: another
+  // spelling, or one wrong letter, still lands on the listed name.
+  const place = (line: string) =>
+    parseTwinCards(`Located close to:\n${line}\nAge\n44`).clues;
+  assert.equal(place("Leeds, UK").country, "United Kingdom");
+  assert.equal(place("Bergen, Nonway").country, "Norway");
+  // What follows the comma is not always a country; then nothing is dropped.
+  assert.deepEqual(place("Austin, Texas"), { city: "Austin, Texas", age: 44 });
+});
+
+test("reads the song, its artists and the play count from the twin’s library screen", () => {
+  const { cards, clues } = parseTwinCards(
+    `11:53 & ol > G&D\n< ul 3Nights- Dominic Fike ))\nFrom your\ntwin’s library\n3Nights\nDominic Fike\nThey’ve played it 1,204 times. We think you might\nlike it too.\nNext\nNV; Add to Liked Songs`,
+  );
+  assert.deepEqual(cards, ["song"]);
+  assert.deepEqual(clues, {
+    song: "3 Nights",
+    songArtist: "Dominic Fike",
+    songPlays: 1204,
+  });
+});
+
+test("a wrapped title is rejoined, and lettering on the cover art is not mistaken for it", () => {
+  const wrapped = parseTwinCards(
+    `ul The Night We Met Again - Lord Huron\nFrom your\ntwin’s library\nLORD HURON\nThe Night We\nMet Again\nLord Huron\nThey’ve played it 61 times.`,
+  ).clues;
+  assert.equal(wrapped.song, "The Night We Met Again");
+  assert.equal(wrapped.songArtist, "Lord Huron");
+  const cover = parseTwinCards(
+    `ul Ribs - Lorde\nFrom your\ntwin’s library\nPURE HEROINE\nRibs\nLorde\nThey’ve played it 9 times.`,
+  ).clues;
+  assert.equal(cover.song, "Ribs");
+});
+
+test("copies the “How we’re connected” sentences and nothing around them", () => {
+  const sentences =
+    "We both jump from Phoebe Bridgers to Bad Bunny without missing a beat. We both have Indie Pop as a top genre. We each played Motion Sickness by Phoebe Bridgers more than 40 times.";
+  const { cards, clues } = parseTwinCards(
+    `How We’re Connected\nAS\nPS\nef i)\n5\nWe both jump from Phoebe Bridgers to Bad Bunny\nwithout missing a beat.\nWe both have Indie Pop asa top genre. We each played\nMotion Sickness by Phoebe Bridgers more than 40 times.\nra\nbe ore a\nsed Sa aie\nSPOTIFY.COM/WRAPPED`,
+  );
+  assert.deepEqual(cards, ["connection"]);
+  assert.deepEqual(clues, { connection: sentences });
+});
+
+test("one long screenshot of all three screens fills everything", () => {
+  const { cards, clues } = parseTwinCards(
+    `${twinInRows}\nFrom your\ntwin’s library\nRibs\nLorde\nThey’ve played it 9 times.\nHow We’re Connected\nWe both have Art Pop as a top genre.`,
+  );
+  assert.deepEqual(cards, ["twin", "song", "connection"]);
+  assert.deepEqual(clues, {
+    ...twin,
+    song: "Ribs",
+    songArtist: "Lorde",
+    songPlays: 9,
+    connection: "We both have Art Pop as a top genre.",
+  });
+});
+
+test("invents nothing from text that is not one of the twin screens", () => {
   assert.deepEqual(
-    parseWrappedText("Audio Twin\nAge: 7\nJoined: 2099\nListening time: 88"),
-    {},
+    parseTwinCards(
+      "Top Artists\n1. SZA\nAge of Consent\n35 times\nLibra\nNovember 2012",
+    ),
+    { cards: [], clues: {} },
   );
-});
-
-test("deduplicates ranked lists, bounds lengths, and accepts separate OCR rank lines", () => {
-  const result = parseWrappedText(
-    "Top Artists\n1\nSZA\n2\nsza\n3\nFrank Ocean\n4\nDjo\n5\nThe Weeknd\n6\nRosalía\n7\nOther",
+  // Labels with nothing believable beside them stay empty.
+  assert.deepEqual(
+    parseTwinCards(
+      "My Audio Twin\nAge Star sign\n7 Dragon\nUsually listens Joined Spotify\nSometimes Smarch\n2099",
+    ),
+    { cards: [], clues: {} },
   );
-  assert.deepEqual(result.topArtists, [
-    "SZA",
-    "Frank Ocean",
-    "Djo",
-    "The Weeknd",
-    "Rosalía",
-  ]);
-});
-
-test("recognizes labelled minutes and ignores impossible annual totals", () => {
-  assert.equal(parseWrappedText("Minutes listened\n25,901").minutes, 25901);
-  assert.equal(parseWrappedText("999,999 minutes").minutes, undefined);
-  assert.equal(parseWrappedText("2026\n24\n5").minutes, undefined);
 });

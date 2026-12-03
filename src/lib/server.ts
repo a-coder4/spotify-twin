@@ -1,18 +1,13 @@
-import {
-  createHash,
-  randomBytes,
-  scrypt as scryptCallback,
-  timingSafeEqual,
-} from "node:crypto";
-import { promisify } from "node:util";
-import { NextResponse } from "next/server";
+import { createHash, randomBytes } from "node:crypto";
+import { NextResponse, after } from "next/server";
 import { ZodError, type ZodType } from "zod";
-import { database, type UserRow } from "./db";
-import type { User } from "./types";
+import { store, type Session } from "./store";
 
-const scrypt = promisify(scryptCallback);
 const COOKIE = "twin_session";
-const SESSION_SECONDS = 60 * 60 * 24 * 30;
+const SESSION_SECONDS = 60 * 60 * 24 * 365;
+/** An alert may sit unread for weeks; a link someone has just asked for should not. */
+const LINK_SECONDS = { alert: 60 * 60 * 24 * 30, return: 60 * 60 };
+type LinkKind = keyof typeof LINK_SECONDS;
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -46,17 +41,27 @@ export async function endpoint(action: () => Promise<Response> | Response) {
         400,
       );
     console.error(
-      "Spotify Twin API error:",
+      "spotifindmytwin API error:",
       error instanceof Error ? error.message : "Unknown error",
     );
     return json({ error: "Something went wrong. Please try again." }, 500);
   }
 }
-export function checkOrigin(request: Request) {
+/** Vercel, like a proxy you configure yourself, sets the forwarded headers rather than passing a visitor's along. */
+const behindProxy = () =>
+  process.env.TRUST_PROXY === "true" || !!process.env.VERCEL;
+/** The origin this site answers to. Derived from the Host header unless APP_ORIGIN pins it. */
+export function appOrigin(request: Request) {
+  if (process.env.APP_ORIGIN) return process.env.APP_ORIGIN.replace(/\/+$/, "");
   const url = new URL(request.url);
-  const allowed =
-    process.env.APP_ORIGIN ||
-    `${url.protocol}//${request.headers.get("host") || url.host}`;
+  // Behind a proxy the request reaches this server over plain HTTP.
+  const scheme =
+    behindProxy() &&
+    request.headers.get("x-forwarded-proto")?.split(",")[0].trim();
+  return `${scheme === "https" || scheme === "http" ? `${scheme}:` : url.protocol}//${request.headers.get("host") || url.host}`;
+}
+export function checkOrigin(request: Request) {
+  const allowed = appOrigin(request);
   let origin = request.headers.get("origin");
   if (!origin && request.headers.get("referer")) {
     try {
@@ -79,11 +84,7 @@ export async function readBody(
   limit = 32768,
 ): Promise<Buffer> {
   const declared = Number(request.headers.get("content-length") || 0);
-  if (declared > limit)
-    throw new ApiError(
-      413,
-      "This upload is too large. Choose an image smaller than 8 MB.",
-    );
+  if (declared > limit) throw new ApiError(413, "The request is too large.");
   const reader = request.body?.getReader();
   if (!reader) return Buffer.alloc(0);
   const chunks: Uint8Array[] = [];
@@ -122,26 +123,20 @@ export async function parseJson<T>(
 }
 export const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
-export function rateLimit(key: string, limit: number, seconds: number) {
-  const db = database();
-  const now = Date.now();
-  const id = hash(key);
-  db.prepare("DELETE FROM rate_limits WHERE resets_at < ?").run(now);
-  const row = db
-    .prepare("SELECT count, resets_at FROM rate_limits WHERE key = ?")
-    .get(id) as { count: number; resets_at: number } | undefined;
-  if (row && row.count >= limit)
+/** Counts one attempt against `key`; false once `limit` is used up for the window. */
+export function allow(key: string, limit: number, seconds: number) {
+  return store().hit(hash(key), limit, seconds);
+}
+export async function rateLimit(key: string, limit: number, seconds: number) {
+  if (!(await allow(key, limit, seconds)))
     throw new ApiError(
       429,
       "Too many attempts. Please wait a little before trying again.",
     );
-  db.prepare(
-    "INSERT INTO rate_limits (key,count,resets_at) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET count = count + 1",
-  ).run(id, now + seconds * 1000);
 }
 export function clientIp(request: Request) {
-  // Enable only behind a proxy that replaces, rather than appends, this header.
-  return process.env.TRUST_PROXY === "true"
+  // Only believed behind a proxy that replaces, rather than appends to, this header.
+  return behindProxy()
     ? request.headers
         .get("x-forwarded-for")
         ?.split(",")[0]
@@ -149,19 +144,27 @@ export function clientIp(request: Request) {
         .slice(0, 80) || "shared"
     : "shared";
 }
-export async function passwordHash(password: string) {
-  const salt = randomBytes(24).toString("hex");
-  const derived = (await scrypt(password, salt, 64)) as Buffer;
-  return `${salt}:${derived.toString("hex")}`;
+/**
+ * Runs `task` once the response has gone, so the visitor neither waits for it
+ * nor learns anything from how long it took.
+ */
+export async function later(task: () => Promise<unknown>) {
+  const safely = () =>
+    task().catch((error) =>
+      console.error(
+        "spotifindmytwin background task failed:",
+        error instanceof Error ? error.message : "Unknown error",
+      ),
+    );
+  try {
+    after(safely);
+  } catch {
+    // Called outside a Next.js request, as the tests do: there is no "after".
+    await safely();
+  }
 }
-export async function verifyPassword(password: string, encoded: string) {
-  const [salt, stored] = encoded.split(":");
-  if (!salt || !stored) return false;
-  const actual = (await scrypt(password, salt, 64)) as Buffer;
-  const expected = Buffer.from(stored, "hex");
-  return actual.length === expected.length && timingSafeEqual(actual, expected);
-}
-export function sessionToken(request: Request) {
+
+function sessionToken(request: Request) {
   const value = request.headers
     .get("cookie")
     ?.split(";")
@@ -170,20 +173,26 @@ export function sessionToken(request: Request) {
     ?.slice(COOKIE.length + 1);
   return value && /^[a-f0-9]{64}$/.test(value) ? value : null;
 }
-export function currentUser(request: Request): User | null {
-  const token = sessionToken(request);
-  if (!token) return null;
-  const row = database()
-    .prepare(
-      "SELECT users.id, users.email FROM sessions JOIN users ON sessions.user_id = users.id WHERE sessions.token_hash = ? AND sessions.expires_at > ?",
-    )
-    .get(hash(token), Date.now()) as unknown as User | undefined;
-  return row || null;
+async function liveSession(token: string): Promise<Session | null> {
+  const session = await store().session(hash(token));
+  return session && session.expiresAt > Date.now() ? session : null;
 }
-export function requireUser(request: Request): User {
-  const user = currentUser(request);
-  if (!user) throw new ApiError(401, "Sign in to continue.");
-  return user;
+/** The listener this browser submitted as, if its session cookie is still good. */
+export async function currentListener(
+  request: Request,
+): Promise<string | null> {
+  const token = sessionToken(request);
+  const session = token ? await liveSession(token) : null;
+  return session?.kind === "device" ? session.listenerId : null;
+}
+export async function requireListener(request: Request): Promise<string> {
+  const id = await currentListener(request);
+  if (!id)
+    throw new ApiError(
+      401,
+      "Send your answers first, then we can save this for you.",
+    );
+  return id;
 }
 function cookieSettings() {
   return {
@@ -193,33 +202,45 @@ function cookieSettings() {
     path: "/",
   };
 }
-export function signIn(response: NextResponse, userId: string) {
+/** Ties this browser to a listener. Only a hash of the cookie is stored. */
+export async function startSession(response: NextResponse, listenerId: string) {
   const token = randomBytes(32).toString("hex");
-  database()
-    .prepare("DELETE FROM sessions WHERE expires_at <= ?")
-    .run(Date.now());
-  database()
-    .prepare(
-      "INSERT INTO sessions (token_hash,user_id,expires_at) VALUES (?,?,?)",
-    )
-    .run(hash(token), userId, Date.now() + SESSION_SECONDS * 1000);
+  await store().putSession(hash(token), {
+    listenerId,
+    kind: "device",
+    expiresAt: Date.now() + SESSION_SECONDS * 1000,
+  });
   response.cookies.set(COOKIE, token, {
     ...cookieSettings(),
     maxAge: SESSION_SECONDS,
   });
   return response;
 }
-export function signOut(request: Request, response: NextResponse) {
-  const token = sessionToken(request);
-  if (token)
-    database()
-      .prepare("DELETE FROM sessions WHERE token_hash = ?")
-      .run(hash(token));
+export function endSession(response: NextResponse) {
   response.cookies.set(COOKIE, "", { ...cookieSettings(), maxAge: 0 });
   return response;
 }
-export function userByEmail(email: string) {
-  return database()
-    .prepare("SELECT * FROM users WHERE email = ?")
-    .get(email) as unknown as UserRow | undefined;
+/**
+ * A token for a link sent by email. Email is often opened in a different
+ * browser from the one that filled in the form, so the link has to carry access.
+ */
+export async function createLink(listenerId: string, kind: LinkKind) {
+  const token = randomBytes(16).toString("hex");
+  await store().putSession(hash(token), {
+    listenerId,
+    kind,
+    expiresAt: Date.now() + LINK_SECONDS[kind] * 1000,
+  });
+  return token;
+}
+export function revokeLink(token: string) {
+  return store().dropSession(hash(token));
+}
+/** Stays valid until it expires: mail scanners open links before people do. */
+export async function listenerForLink(token: string) {
+  if (!/^[a-f0-9]{32}$/.test(token)) return null;
+  const session = await liveSession(token);
+  return session && session.kind !== "device"
+    ? { listenerId: session.listenerId, kind: session.kind }
+    : null;
 }

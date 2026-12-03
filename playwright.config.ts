@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import path from "node:path";
+import { E2E_MAIL_PORT } from "./tests/mailbox";
 
 const port = 3100;
 export default defineConfig({
@@ -14,6 +14,8 @@ export default defineConfig({
     baseURL: `http://localhost:${port}`,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
+    // Headless Chromium has no GPU; this lets the WebGL backdrop render in software.
+    launchOptions: { args: ["--enable-unsafe-swiftshader"] },
   },
   projects: [
     {
@@ -39,9 +41,16 @@ export default defineConfig({
     timeout: 120_000,
     reuseExistingServer: !process.env.CI,
     env: {
-      DATA_DIR: path.join(process.cwd(), "data", `e2e-${Date.now()}`),
       NEXT_DIST_DIR: ".next-e2e",
       APP_ORIGIN: `http://localhost:${port}`,
+      // Blank on purpose, so a key in .env.local is ignored: these tests keep
+      // their answers in the dev server's memory and never touch a real database.
+      FIREBASE_SERVICE_ACCOUNT: "",
+      // Email goes to the mailbox the test opens itself (tests/mailbox.ts).
+      SMTP_HOST: "127.0.0.1",
+      SMTP_PORT: String(E2E_MAIL_PORT),
+      SMTP_USER: "",
+      EMAIL_FROM: "spotifindmytwin <twins@example.com>",
     },
   },
 });

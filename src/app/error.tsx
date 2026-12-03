@@ -2,18 +2,22 @@
 import Link from "next/link";
 export default function Error({ reset }: { error: Error; reset: () => void }) {
   return (
-    <main id="main" className="empty-matches shell">
-      <h1>
-        A little <em>interference.</em>
-      </h1>
-      <p>Something interrupted this page. Your saved profile is still there.</p>
-      <div className="empty-actions">
-        <button onClick={reset} className="button button-dark">
-          Try again
-        </button>
-        <Link href="/" className="button button-outline">
-          Go home
-        </Link>
+    <main id="main" className="shell lone">
+      <div className="card">
+        <span className="tag">Interference</span>
+        <h1 className="mega">That didn’t load</h1>
+        <p className="lede">
+          Something interrupted this page. Anything you already saved is still
+          there.
+        </p>
+        <div className="contact">
+          <button onClick={reset} className="button button-primary">
+            Try again
+          </button>
+          <Link href="/" className="button button-ghost">
+            Back to the search
+          </Link>
+        </div>
       </div>
     </main>
   );

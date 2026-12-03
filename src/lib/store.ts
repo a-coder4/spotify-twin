@@ -1,0 +1,158 @@
+import {
+  QUEUE_BATCH,
+  SAME_EMAIL_CAP,
+  SEARCH_CAP,
+  firestoreConfigured,
+  firestoreStore,
+} from "./firestore";
+import { keysOf } from "./matching";
+import type { Profile } from "./types";
+
+/**
+ * `null` without an email, then: waiting (no twin yet) → queued (a twin joined,
+ * message not delivered yet) → sent, or failed if the address refused it.
+ */
+export type AlertState = "waiting" | "queued" | "sent" | "failed" | null;
+/** One submitted form, with the private parts that never appear in a match. */
+export interface Listener {
+  profile: Profile;
+  /** Blank if they left none. */
+  email: string;
+  alert: AlertState;
+}
+/**
+ * `device` is a browser's cookie. The other two are links sent by email:
+ * `alert` opens the result, `return` opens the saved answers.
+ */
+export interface Session {
+  listenerId: string;
+  kind: "device" | "alert" | "return";
+  expiresAt: number;
+}
+export interface SearchKeys {
+  self: string[];
+  twin: string[];
+}
+
+/** Everything the site keeps. Firestore when deployed; this process's memory otherwise. */
+export interface Store {
+  get(id: string): Promise<Listener | null>;
+  /**
+   * Reads a listener, passes it to `change` and saves what comes back, as one
+   * step that no other request can cut into. `change` may run more than once.
+   * Returning null leaves everything as it was.
+   */
+  update(
+    id: string,
+    change: (current: Listener | null) => Listener | null,
+  ): Promise<Listener | null>;
+  /** Deletes the listener and every session and link that opens their answers. */
+  remove(id: string): Promise<void>;
+  /** Listeners filed under any of these keys, other than `except`. */
+  candidates(keys: SearchKeys, except: string): Promise<Listener[]>;
+  count(): Promise<number>;
+  byEmail(email: string): Promise<Listener[]>;
+  /** Listeners whose alert is waiting to be delivered. */
+  queued(): Promise<Listener[]>;
+  session(tokenHash: string): Promise<Session | null>;
+  putSession(tokenHash: string, session: Session): Promise<void>;
+  dropSession(tokenHash: string): Promise<void>;
+  /** Counts one attempt against `key`; false once `limit` is used up for the window. */
+  hit(key: string, limit: number, seconds: number): Promise<boolean>;
+}
+
+function memoryStore(): Store {
+  const listeners = new Map<string, Listener>();
+  const sessions = new Map<string, Session>();
+  const limits = new Map<string, { count: number; resetsAt: number }>();
+  // Hand out copies, as a database would: nothing a caller does to one changes what is saved.
+  const copies = (found: Listener[]) =>
+    found.map((listener) => structuredClone(listener));
+  const all = () => [...listeners.values()];
+  return {
+    async get(id) {
+      const found = listeners.get(id);
+      return found ? structuredClone(found) : null;
+    },
+    async update(id, change) {
+      const current = listeners.get(id);
+      const next = change(current ? structuredClone(current) : null);
+      if (next) listeners.set(id, structuredClone(next));
+      return next;
+    },
+    async remove(id) {
+      listeners.delete(id);
+      for (const [hash, session] of sessions)
+        if (session.listenerId === id) sessions.delete(hash);
+    },
+    async candidates(keys, except) {
+      const filed = (by: "self" | "twin") =>
+        all()
+          .filter((other) => keys[by].includes(keysOf(other.profile)[by]))
+          .slice(0, SEARCH_CAP);
+      return copies(
+        [...new Set([...filed("self"), ...filed("twin")])].filter(
+          (listener) => listener.profile.id !== except,
+        ),
+      );
+    },
+    async count() {
+      return listeners.size;
+    },
+    async byEmail(email) {
+      return copies(
+        all()
+          .filter((listener) => listener.email === email)
+          .slice(0, SAME_EMAIL_CAP),
+      );
+    },
+    async queued() {
+      return copies(
+        all()
+          .filter((listener) => listener.alert === "queued")
+          .slice(0, QUEUE_BATCH),
+      );
+    },
+    async session(tokenHash) {
+      return sessions.get(tokenHash) ?? null;
+    },
+    async putSession(tokenHash, session) {
+      sessions.set(tokenHash, session);
+    },
+    async dropSession(tokenHash) {
+      sessions.delete(tokenHash);
+    },
+    async hit(key, limit, seconds) {
+      const now = Date.now();
+      const current = limits.get(key);
+      if (!current || current.resetsAt < now) {
+        limits.set(key, { count: 1, resetsAt: now + seconds * 1000 });
+        return true;
+      }
+      if (current.count >= limit) return false;
+      current.count++;
+      return true;
+    },
+  };
+}
+
+type StoreGlobal = typeof globalThis & { twinStore?: Store };
+/**
+ * Kept on `globalThis` so every route, and every reload while developing,
+ * shares one store.
+ */
+export function store(): Store {
+  const cache = globalThis as StoreGlobal;
+  if (cache.twinStore) return cache.twinStore;
+  if (firestoreConfigured()) return (cache.twinStore = firestoreStore());
+  // Memory is wiped by every restart and is not shared between server
+  // instances, so a deployed site must never fall back to it quietly.
+  if (process.env.NODE_ENV === "production")
+    throw new Error(
+      "No database is configured. Set FIREBASE_SERVICE_ACCOUNT to your Firebase service account key (see README).",
+    );
+  console.warn(
+    "spotifindmytwin: FIREBASE_SERVICE_ACCOUNT is not set, so answers are kept in memory and are lost when this server stops.",
+  );
+  return (cache.twinStore = memoryStore());
+}

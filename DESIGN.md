@@ -1,201 +1,188 @@
 ---
-name: Spotify Twin
-description: An editorial listening atlas for discovering people with shared music taste.
+name: spotifindmytwin
+description: A dark, grainy Wrapped-2026 page where thermal blobs flow behind floating cards.
 colors:
-  paper: "#f3f1e8"
-  ink: "#19271e"
-  muted: "#5b6359"
-  lime: "#d2fa69"
-  lavender: "#d9ccef"
-  line: "#cbd0bf"
-  white: "#fcfbf6"
-  danger: "#a02930"
+  bg: "#0e0c12"
+  surface: "#14111b"
+  well: "#09070d"
+  lav: "#b6a9ff"
+  lav-hi: "#ece8ff"
+  lav-lo: "#9186cf"
+  indigo: "#5d4bf2"
+  ice: "#d9f5ee"
+  green: "#709c24"
+  amber: "#ffcf7d"
+  coral: "#ff9d8f"
 typography:
   display:
-    fontFamily: "Geist, sans-serif"
-    fontSize: "clamp(64px,6.8vw,96px)"
-    fontWeight: 500
-    lineHeight: 0.98
-    letterSpacing: "-0.04em"
-  headline:
-    fontFamily: "Geist, sans-serif"
-    fontSize: "48px"
-    fontWeight: 500
-    lineHeight: 1.08
-    letterSpacing: "-0.04em"
+    fontFamily: "Archivo, sans-serif"
+    fontStretch: "125%"
+    fontSize: "clamp(64px,9.3vw,156px)"
+    fontWeight: 900
+    fontStyle: "italic"
+    lineHeight: 0.86
+    letterSpacing: "-0.035em"
+  mega:
+    fontFamily: "Archivo, sans-serif"
+    fontStretch: "125%"
+    fontSize: "clamp(42px,6.2vw,82px)"
+    fontWeight: 900
+    lineHeight: 0.94
+    letterSpacing: "-0.035em"
   title:
-    fontFamily: "Geist, sans-serif"
-    fontSize: "31px"
-    fontWeight: 500
-    lineHeight: 1.15
-    letterSpacing: "-0.03em"
+    fontFamily: "Archivo, sans-serif"
+    fontStretch: "125%"
+    fontSize: "clamp(28px,3.3vw,40px)"
+    fontWeight: 800
+    lineHeight: 1.02
+    letterSpacing: "-0.02em"
   body:
     fontFamily: "Geist, sans-serif"
-    lineHeight: 1.65
+    fontSize: "16px"
+    lineHeight: 1.55
   label:
-    fontFamily: "Geist Mono, monospace"
-    fontSize: "9px"
-    letterSpacing: "0.055em"
-  editorial:
-    fontFamily: "Cormorant Garamond, serif"
-    fontWeight: 400
-    letterSpacing: "-0.035em"
+    fontFamily: "Archivo, sans-serif"
+    fontStretch: "125%"
+    fontSize: "11.5px"
+    fontWeight: 800
+    letterSpacing: "0.07em"
 rounded:
-  chip: "4px"
-  field: "5px"
-  button: "6px"
-  panel: "12px"
+  tag: "6px"
+  field: "13px"
+  panel: "22px"
+  card: "28px"
+  pill: "999px"
 spacing:
-  compact: "8px"
-  small: "12px"
-  medium: "16px"
-  control: "24px"
-  section-gap: "32px"
+  field-gap: "18px"
+  card-gap: "28px"
+  card-padding: "clamp(22px,3.2vw,38px)"
 components:
-  button-dark:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.paper}"
-    rounded: "{rounded.button}"
-    padding: "15px 24px"
-  button-lime:
-    backgroundColor: "{colors.lime}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.button}"
-    padding: "15px 24px"
-  button-outline:
+  button-primary:
+    backgroundColor: "{colors.lav}"
+    textColor: "{colors.bg}"
+    rounded: "{rounded.pill}"
+    padding: "14px 28px"
+  button-ghost:
     backgroundColor: "transparent"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.button}"
-    padding: "15px 24px"
+    textColor: "{colors.lav}"
+    rounded: "{rounded.pill}"
+    padding: "14px 28px"
   button-danger:
-    backgroundColor: "{colors.danger}"
-    textColor: "#fff"
-    rounded: "{rounded.button}"
-    padding: "15px 24px"
+    backgroundColor: "{colors.coral}"
+    textColor: "#1c0c0a"
+    rounded: "{rounded.pill}"
+    padding: "10px 20px"
   field:
-    backgroundColor: "{colors.white}"
-    textColor: "{colors.ink}"
+    backgroundColor: "{colors.well}"
+    textColor: "{colors.lav-hi}"
     rounded: "{rounded.field}"
-    padding: "12px 13px"
-  artist-chip:
-    textColor: "{colors.ink}"
-    rounded: "{rounded.chip}"
-    padding: "5px 8px"
-  match-card:
-    backgroundColor: "{colors.white}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.panel}"
-    padding: "25px"
-  upload-zone:
-    backgroundColor: "#e8eddb"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.panel}"
-    padding: "28px"
+    padding: "12px 14px"
+  card:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.lav}"
+    rounded: "{rounded.card}"
+    padding: "{spacing.card-padding}"
+  tag:
+    backgroundColor: "{colors.well}"
+    textColor: "{colors.lav}"
+    rounded: "{rounded.tag}"
+    padding: "6px 10px 5px"
 ---
 
-# Design System: Spotify Twin
+# Design System: spotifindmytwin
 
 ## Overview
 
-**Creative North Star: "Paired topographic landscapes"**
+**Creative North Star: "Wrapped 2026, after dark"**
 
-Warm paper, dark green ink, vivid lime, and lavender create an editorial music atlas. Large sans-serif headings meet italic serif accents; small monospaced metadata gives illustrations and listening information a precise caption voice.
+The page borrows the look of Spotify's 2026 Wrapped: a near-black, grainy canvas; periwinkle type in a wide, heavy grotesque; and thermal-map blobs that run from indigo through ice and green to amber. The blobs are alive. They flow slowly, like liquid, and a highlight wanders across them as if a light were circling overhead. Everything placed on top floats: cards, labels and the headline bob a few pixels, each on its own beat.
 
-The landing page is expressive and spacious. Account, profile, and match screens retain the same palette and typography with quieter fields, rules, and compact data. The visual system belongs to an independent community project inspired by Wrapped 2026.
+The whole product is one page. A hero names the task, three cards collect the answers, and the result appears underneath.
 
 **Key Characteristics:**
 
-- Oversized Geist headings with Cormorant italic emphasis.
-- Warm paper surfaces with ink rules and lime actions.
-- Organic contour artwork beside orderly forms and metadata.
-- Flat functional panels, with selective lift in the illustrated record.
-
-This is the initial implemented baseline, extracted from `src/app/globals.css`, `src/app/layout.tsx`, and `src/components/`. It is not a redesign or a drift reconciliation.
+- One colour of text, periwinkle, on dark. Brightness and weight carry hierarchy, not hue.
+- Wide, black Archivo for headlines, numbers, buttons and tags; Geist for reading and forms.
+- Translucent dark cards with a violet floor and a periwinkle glow, so the backdrop tints them as it passes.
+- Constant, slight motion. Nothing is ever fully still, and nothing moves far.
 
 ## Colors
 
-### Primary
+- **Bg `#0e0c12`:** the page, and the fill of the outlined hero title.
+- **Surface / Well:** card and input fills, always used translucent (around 90% and 60–80%) so the backdrop shows through.
+- **Lav `#b6a9ff`:** all text, borders, the primary button, and the glow. **Lav-hi** is for input values and emphasis; **Lav-lo** for fine print and placeholders.
+- **Indigo, Ice, Green, Amber:** the backdrop's ramp, in that order from a blob's rim to its centre. Outside the backdrop they appear only as accents: ice for focus rings and confirmations, amber for the caret and the alert bell, green for the hero title's offset shadow.
+- **Coral:** errors and the destructive button.
 
-- **Lime:** Topographic field, selected profile step, action buttons, and shared-listening accents.
-- **Ink:** Primary type, dark buttons, navigation, and full-width editorial sections.
-
-### Secondary
-
-- **Lavender:** Record preview, clue illustrations, and alternating profile initials.
-
-### Neutral
-
-- **Paper:** Main page canvas and reversed text on ink.
-- **White:** Input fields and match cards.
-- **Muted:** Supporting descriptions and metadata.
-- **Line:** Quiet dividers, card details, and chip outlines.
-- **Danger:** Destructive account actions. Errors also use a pale warm background and darker red text.
+The result orbs add pink to that ramp for an iridescent, chrome-like finish. They are the only place it appears.
 
 ## Typography
 
-All three families are local WOFF2 assets loaded through `next/font/local`. Geist and Geist Mono support variable weights; Cormorant Garamond supplies normal and italic faces at weights 400–500.
+Both families are local WOFF2 files loaded through `next/font/local`. Archivo is a variable font with a width axis; display roles set `font-stretch: 125%`. Geist is variable in weight.
 
-Geist carries headings, navigation, buttons, fields, and prose. Cormorant italic emphasizes phrases within large headings and the editorial quotation; it is not the default body face. Geist Mono labels steps, atlas coordinates/captions, status, and results metadata.
+The hero title is italic (synthesised), uppercase, filled with the page colour and outlined in periwinkle with a green offset shadow, so it reads over both dark and bright parts of the backdrop. Card titles and result headlines use sentence case. Tags are small uppercase labels on a dark plate with a periwinkle border.
 
-The frontmatter records representative desktop roles. Body copy is context-sized: landing description (16px), explanatory paragraphs (13–14px), and form guidance (11–12px). Heading tracking is tight, and paragraphs use comfortable line height. On phones the hero uses `clamp(58px,14.5vw,82px)` and section headings settle around 35–36px. Form inputs increase to 16px at the phone breakpoint.
-
-Result metadata uses 10px type. Match score captions use 9px; artist chips and contact information use 11px. Score breakdowns use 11px on desktop and 10px on phones, while expandable explanations use 12px and 11px respectively.
+Body copy is 15.5–17.5px; fine print is 13.5px. Form controls are 16px so phones do not zoom on focus.
 
 ## Layout
 
-The shared shell is capped at 1320px with 48px side gutters. Gutters become 32px below 1100px and 20px below 600px. The desktop header is 104px tall, decreasing to 88px and then 78px.
+The shell is 1120px wide with 20px gutters (14px on phones); the hero may run to 1480px. Above the form, a browser with nothing saved gets a slim "Been here before?" card (a sentence beside one email box and a ghost button); someone arriving by an emailed link gets "Welcome back" there instead, with the remove control. The form is a single column of three wide cards: your twin (the screenshot drop, an "or" divider, then the boxes), about you, and contact (Spotify link and private email, side by side) with consent and submit. Twin and about-you boxes sit in a four-column grid, grouped under the names of the Wrapped screens they come from. Result cards split into a headline side and an inset detail panel.
 
-Desktop landing content alternates a two-column hero, three instructional columns, and broad editorial sections. The hero uses a `1.04fr 1fr` split with a 38px gap. Account pages use split storytelling and form panels. The profile editor has a 235px sidebar beside an editor capped at 790px; fields use a two-column grid. Results use two equal columns.
-
-At 800px, the profile navigation becomes horizontal and match results become one column. At 600px, landing sections, account layouts, and form fields stack; secondary navigation and decorative footnotes are reduced. Controls and actions remain reachable within the narrow shell. A separate 1500px breakpoint expands the hero illustration and heading presentation.
+Below 860px the four-column grids drop to two and the result card stacks, and the hero title breaks to one word per line at 26.5vw. Below 520px form fields become a single column and primary buttons go full width.
 
 ## Elevation & Depth
 
-The interface is predominantly flat. Background tones, thin rules, whitespace, and typography distinguish regions. The lavender record preview is the exception: it uses `0 10px 24px #314f2526`, rotates slightly, and lifts when activated. Match cards and form panels have no general-purpose shadow.
+Depth comes from three layers: the backdrop canvas, a film-grain overlay across the whole page, and translucent cards between them. Cards carry one shared shadow: a hairline, a wide periwinkle glow, and a soft drop. Inset panels and inputs are darker wells rather than raised surfaces.
 
-Buttons lift by 2px on hover and return on press. Their color transitions last 0.2s and transform lasts 0.3s using the shared easing curve. Contour rotations take 1.8s; the dashed connection resolves over 2s. Reduced-motion preferences reduce animation and transition duration and remove button hover translation.
+## Motion
 
-## Shapes
-
-Topographic artwork, step illustrations, labels, and the record preview use square cropping. Functional panels are gently rounded, with smaller radii on fields, buttons, and artist chips. Circular elements represent record discs, small state indicators, and glyph badges. Most boundaries are thin, low-contrast rules; upload boundaries are dashed.
+- **Backdrop** (`src/components/heat-field.tsx`): a WebGL fragment shader draws a warped noise field through the colour ramp. The field drifts through time at a rate that changes the picture over tens of seconds; a light circles roughly once a minute, moving the diffuse shading and the specular glint. It also slides at half the page's scroll speed. It renders at a capped resolution and 30 frames a second.
+- **Drift:** every component above the backdrop uses the `.drift` class, a vertical bob of 3–7px over 7–10 seconds with staggered delays (`drift()` in `src/components/brand.tsx`). A drifting element pauses while focus is inside it, so a field never moves under the caret.
+- **Orbs:** the colours rotate beneath a fixed highlight; the missing twin's dashed outline pulses.
+- **Reduced motion:** the backdrop paints a single still frame, and drift, orbs and transitions stop. Without WebGL the canvas shows a static CSS gradient in the same colours.
 
 ## Components
 
 ### Buttons
 
-Dark buttons pair ink with paper; lime buttons pair lime with ink. Outline buttons use a quiet green-gray border. Danger buttons identify destructive actions. Standard buttons have a 54px minimum height and a compact variant has a 42px minimum. Hover supplies color feedback and slight lift; keyboard focus uses a visible 2px olive outline with a 5px offset. Disabled controls reduce opacity and use a waiting cursor.
+Pills in wide Archivo. Primary is solid periwinkle with dark text and a glow that strengthens on hover; ghost is outlined; danger is coral. All lift 2px on hover. Minimum height is 56px, or 44px for the small variant. Focus uses a 2px ice outline.
 
-### Inputs / Fields
+### Inputs
 
-Cream fields have a thin green-gray border, compact corners, and a 47px minimum height. Hover darkens the border and focus uses the shared olive treatment. Labels sit above inputs; explanatory and optional text remain smaller. Phone fields use a 48px minimum height. Reviewable OCR text appears within a lavender-tinted panel.
+Dark wells with a 1.5px periwinkle border at low opacity, 13px corners and a 50px minimum height. The border brightens on hover; focus adds a soft indigo ring. Labels sit above in 13.5px semibold. Selects use a custom chevron.
 
-### Navigation
+### Cards
 
-The slim header uses text links, a bottom rule, and an underline for the current page. Profile step navigation uses lime for the selected step. Match filters use an ink underline and stronger weight. Mobile navigation keeps the same hierarchy with reduced gaps and a horizontal profile-step row.
+28px corners, translucent dark fill fading to violet at the bottom, hairline periwinkle border and the shared glow. Each form card opens with a numbered tag, a title and one line of guidance.
 
-### Chips
+### Screenshot drop
 
-Artist labels are small outlined rectangles. Shared artists receive a pale green fill and darker border. These are descriptive labels rather than action buttons.
+A dashed well that brightens to indigo while a file is dragged over it. Each screenshot becomes a row with a thumbnail, its reading progress, which screen was found and how many boxes it filled, and an expandable view of the raw text.
 
-### Cards / Containers
+### Or divider and filled boxes
 
-Match cards use white, a quiet border, and the panel radius; initials sit on lime or lavender patches. Explanatory details unfold beneath a rule. Upload regions use a pale green tint, a dashed border, and lime drag feedback. Authentication panels use a muted green surface. No generic card shadow is applied.
+Between the drop and the boxes sits a dashed rule with a small uppercase "or" at its centre, in the same dashes as the drop's border. Boxes a screenshot filled in take an ice outline and a faint ice tint until someone types in them; one line under the divider explains the outline.
 
-### Twin Atlas
+### Results
 
-Two generated contour regions fill the lime illustration. Ink labels and monospaced captions keep the map legible. The lavender record is a button with a pressed state; toggling it rotates the contours, resolves the dashed connection, and changes the caption. Its copy identifies the scene as illustrative. The complete state remains available with reduced motion.
+A headline side (orbs, tag, eyebrow, large headline, and either stats or a status sentence) beside an inset panel (reasons separated by dotted rules, a short "Check it's really them" note quoting the other listener's cards, contact buttons; or the email alert form). Two solid orbs overlap when a twin is found; one solid orb and one dashed, pulsing outline when not. Near matches are small floating cards with a name, place, how many clues agree, and which ones.
+
+### Header and footer
+
+Both are dark pills so they stay legible over the backdrop: wordmark and a tag at the top; wordmark, the independence notice and the privacy link at the bottom.
 
 ## Do's and Don'ts
 
 ### Do:
 
-- **Do** use local Geist for interface text, Geist Mono for metadata, and Cormorant italic for editorial emphasis.
-- **Do** retain paper and ink across landing, account, profile, and result screens.
-- **Do** use clear rules, labeled states, and visible keyboard focus in functional surfaces.
-- **Do** preserve the stacked phone layouts and reduced-motion behavior.
+- **Do** keep text periwinkle and let size and weight do the work.
+- **Do** give anything that sits directly on the backdrop its own dark plate or an outline.
+- **Do** keep motion slow and small, and stagger it.
+- **Do** keep the reduced-motion and no-WebGL paths working.
 
 ### Don't:
 
-- **Don't** replace functional panels with a universal shadow treatment.
-- **Don't** turn illustrative connections into fabricated match scores or people.
-- **Don't** apply the ornamental serif voice to routine input text or metadata.
+- **Don't** place plain text straight on the backdrop; a blob will pass behind it.
+- **Don't** add a second accent colour to the interface. The ramp belongs to the backdrop.
+- **Don't** let a component move while someone is typing in it.
+- **Don't** present a match as confirmed by Spotify, or show people or scores that are not real.

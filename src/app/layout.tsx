@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import HeatField from "@/components/heat-field";
 import "./globals.css";
 
 const sans = localFont({
@@ -8,58 +9,44 @@ const sans = localFont({
   weight: "100 900",
   display: "swap",
 });
-const mono = localFont({
-  src: "./fonts/geist-mono-latin.woff2",
-  variable: "--font-mono",
+// Archivo carries a width axis; the headings use its widest, heaviest cut.
+const display = localFont({
+  src: "./fonts/archivo-latin.woff2",
+  variable: "--font-display",
   weight: "100 900",
   display: "swap",
-});
-const editorial = localFont({
-  src: [
-    {
-      path: "./fonts/cormorant-garamond-latin.woff2",
-      weight: "400 500",
-      style: "normal",
-    },
-    {
-      path: "./fonts/cormorant-garamond-italic-latin.woff2",
-      weight: "400 500",
-      style: "italic",
-    },
-  ],
-  variable: "--font-editorial",
-  display: "swap",
+  declarations: [{ prop: "font-stretch", value: "62% 125%" }],
 });
 export const metadata: Metadata = {
   title: {
-    default: "Spotify Twin — Somewhere, someone listens like you.",
-    template: "%s · Spotify Twin",
+    default: "spotifindmytwin — find your Wrapped Audio Twin",
+    template: "%s · spotifindmytwin",
   },
   description:
-    "Bring your 2026 Wrapped. Follow your Audio Twin clues. Find people who share your very specific taste in music.",
-  applicationName: "Spotify Twin",
+    "Spotify told you about your Audio Twin, not who they are. Drop in your 2026 Wrapped, add the clues, and find the listener on the other end.",
+  applicationName: "spotifindmytwin",
   icons: { icon: "/icon.svg" },
   openGraph: {
-    title: "Your music has a soulmate.",
+    title: "spotifindmytwin",
     description:
-      "Find your people through Spotify Wrapped 2026. An independent community project.",
+      "Find the person behind your Wrapped 2026 Audio Twin card. An independent fan project.",
     type: "website",
   },
 };
 export const viewport: Viewport = {
-  themeColor: "#f3f1e8",
-  colorScheme: "light",
+  themeColor: "#0e0c12",
+  colorScheme: "dark",
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" data-scroll-behavior="smooth">
-      <body
-        className={`${sans.variable} ${mono.variable} ${editorial.variable}`}
-      >
+      <body className={`${sans.variable} ${display.variable}`}>
+        <HeatField />
+        <div className="grain" aria-hidden="true" />
         <a href="#main" className="skip-link">
           Skip to content
         </a>
-        {children}
+        <div className="page">{children}</div>
       </body>
     </html>
   );

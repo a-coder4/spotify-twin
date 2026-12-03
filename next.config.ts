@@ -1,15 +1,16 @@
 import type { NextConfig } from "next";
 const config: NextConfig = {
-  output: "standalone",
+  // The Dockerfile runs the self-contained server; Vercel builds its own way.
+  output: process.env.VERCEL ? undefined : "standalone",
   distDir: process.env.NEXT_DIST_DIR || ".next",
-  serverExternalPackages: ["sharp"],
+  // Loaded from node_modules at run time instead of being bundled.
+  serverExternalPackages: ["nodemailer"],
   poweredByHeader: false,
   devIndicators: false,
   outputFileTracingExcludes: {
     "/*": [
       "./.original-copy/**/*",
       "./penumbra-website/**/*",
-      "./data/**/*",
       "./tests/**/*",
       "./.impeccable/**/*",
     ],

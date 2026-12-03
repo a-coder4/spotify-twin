@@ -4,6 +4,11 @@ node_modules/
 penumbra-website/
 .env*
 !.env.example
+# Firebase service account keys, whatever the download was called.
+*-firebase-adminsdk-*.json
+*service-account*.json
+*serviceAccount*.json
+.firebase/
 data/
 .original-copy/
 test-results/

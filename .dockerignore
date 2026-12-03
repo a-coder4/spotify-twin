@@ -7,6 +7,10 @@ penumbra-website
 data
 .env*
 !.env.example
+*-firebase-adminsdk-*.json
+*service-account*.json
+*serviceAccount*.json
+.firebase
 test-results
 playwright-report
 .impeccable

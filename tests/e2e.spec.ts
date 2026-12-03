@@ -3,268 +3,559 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { emptyProfile } from "../src/lib/types";
+import { E2E_MAIL_PORT, linkIn, mailbox } from "./mailbox";
 
-const password = "E2E-test-only-passphrase-2026";
 const baseURL = "http://localhost:3100";
 const reviewDir = path.join(process.cwd(), ".impeccable", "review");
 
-async function removeAccount(request: APIRequestContext) {
+// The dev server sends its email here, so the tests can follow the links in it.
+let inbox: Awaited<ReturnType<typeof mailbox>>;
+test.beforeAll(async () => {
+  inbox = await mailbox(E2E_MAIL_PORT);
+});
+test.afterAll(() => inbox.close());
+
+async function removeListener(request: APIRequestContext) {
   await request
-    .delete("/api/account", {
-      data: { password },
-      headers: { Origin: baseURL },
-    })
+    .delete("/api/profile", { headers: { Origin: baseURL } })
     .catch(() => {});
 }
 
-test("landing page is usable on desktop and mobile", async ({
+test("one dark page with no login, a flowing backdrop and floating parts", async ({
   page,
 }, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Your music has a soulmate." }),
+    page.getByRole("heading", { level: 1, name: "Find my twin" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Find my Spotify twin", exact: true }),
-  ).toHaveAttribute("href", "/join");
-  await page.getByText("Who can see my screenshots?", { exact: true }).click();
+    page.getByRole("link", { name: "spotifindmytwin home" }),
+  ).toHaveCount(2);
+  await expect(page.getByText(/log in|sign up|how it works/i)).toHaveCount(0);
+  await expect(page.locator("details")).toHaveCount(0);
   await expect(
-    page.getByText("Only you. Original screenshots are private.", {
-      exact: false,
-    }),
+    page.getByRole("link", { name: /Start with my Wrapped/ }),
+  ).toHaveAttribute("href", "#start");
+  // The whole flow is on this page: all three steps are already here.
+  for (const step of [
+    "Drop in your twin.",
+    "This is you.",
+    "Leave a way to reach you.",
+  ])
+    await expect(page.getByRole("heading", { name: step })).toBeVisible();
+  // Screenshots or typing: an "or" sits between the drop zone and the boxes.
+  await expect(page.locator(".or")).toHaveText("or");
+  for (const group of [
+    "My Audio Twin",
+    "From your twin’s library",
+    "How we’re connected",
+  ])
+    await expect(page.getByRole("group", { name: group })).toBeVisible();
+  await expect(page.getByLabel(/top (artists|songs|genres)/i)).toHaveCount(0);
+  await expect(page.getByLabel(/instagram/i)).toHaveCount(0);
+  await expect(page.getByLabel(/mobile|phone/i)).toHaveCount(0);
+  // A browser with nothing saved is offered the way back in, by email.
+  const door = page.locator(".door");
+  await expect(
+    door.getByRole("heading", { name: "Been here before?" }),
   ).toBeVisible();
-  const fits = await page.evaluate(
-    () => document.documentElement.scrollWidth <= window.innerWidth + 1,
-  );
-  expect(fits, "page must not scroll horizontally").toBe(true);
-  await page.getByText("Who can see my screenshots?", { exact: true }).click();
+  await expect(door.getByLabel("The email you left")).toBeVisible();
+  await expect(
+    page.locator("#start").getByLabel("Your email", { exact: true }),
+  ).toHaveAttribute("type", "email");
+  // Only age, star sign and the consent tick are needed to search.
+  expect(
+    await page
+      .locator("#start :required")
+      .evaluateAll((fields) =>
+        fields.map((field) => field.getAttribute("aria-label") ?? "consent"),
+      ),
+  ).toEqual(["Your age", "Your star sign", "consent"]);
+  // Both countries are picked from a list.
+  for (const label of ["Twin’s country", "Your country"])
+    await expect(
+      page.getByRole("combobox", { name: label, exact: true }),
+    ).toContainText("Norway");
+  // The button stands alone under the form, centred.
+  await expect(
+    page.locator("#start").getByText(/no Spotify login/i),
+  ).toHaveCount(0);
+  const offCentre = await page.evaluate(() => {
+    const middle = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return box.left + box.width / 2;
+    };
+    const button = document.querySelector(".submit-row .button")!;
+    return Math.abs(middle(button) - middle(button.closest(".card")!));
+  });
+  expect(offCentre, "Find my twin should be centred").toBeLessThan(1.5);
+  expect(
+    await page.evaluate(
+      () => getComputedStyle(document.documentElement).colorScheme,
+    ),
+  ).toBe("dark");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+    ),
+    "page must not scroll horizontally",
+  ).toBe(true);
+
+  // Components bob: follow one for a moment and it should have moved.
+  const travel = await page.evaluate(async () => {
+    const card = document.querySelector(".hero-card")!;
+    const seen: number[] = [];
+    for (let sample = 0; sample < 12; sample++) {
+      seen.push(card.getBoundingClientRect().top);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    return Math.max(...seen) - Math.min(...seen);
+  });
+  expect(travel, "floating components should drift").toBeGreaterThan(0.2);
+  expect(travel, "but only slightly").toBeLessThan(14);
+
   await page.evaluate(() => document.fonts.ready);
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await mkdir(reviewDir, { recursive: true });
+  for (const [name, part] of [
+    ["door", door],
+    ["reach", page.locator("#start > section").last()],
+  ] as const)
+    await part.screenshot({
+      path: path.join(reviewDir, `${testInfo.project.name}-${name}.png`),
+      animations: "disabled",
+    });
   await page.screenshot({
     path: path.join(reviewDir, `${testInfo.project.name}.png`),
-    fullPage: true,
     animations: "disabled",
   });
+
+  // The backdrop is drawn live: with the content hidden, two frames still differ.
+  expect(
+    await page.evaluate(
+      () => document.querySelector<HTMLCanvasElement>("canvas.heat")!.width,
+    ),
+    "the WebGL backdrop should have sized its own canvas",
+  ).not.toBe(300);
+  await page.addStyleTag({ content: ".page { visibility: hidden; }" });
+  const first = await page.screenshot();
+  await page.waitForTimeout(1500);
+  expect(
+    first.equals(await page.screenshot()),
+    "the blobs should keep flowing",
+  ).toBe(false);
   expect(errors).toEqual([]);
 });
 
-test("sign up, upload, read, match, edit visibility, export and delete", async ({
+test("the old account pages are gone", async ({ page }) => {
+  for (const route of ["/login", "/join", "/profile", "/matches"]) {
+    const response = await page.goto(route);
+    expect(response?.status(), route).toBe(404);
+  }
+  await expect(
+    page.getByRole("heading", { name: "Lost the signal" }),
+  ).toBeVisible();
+});
+
+// Stand-ins for the three screens Wrapped shows about an Audio Twin, laid out
+// like the real ones: light type on black, the twin's details in two columns.
+const card = (body: string) =>
+  sharp(
+    Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1600"><rect width="100%" height="100%" fill="#121212"/><g fill="#c8f560" font-family="Arial" text-anchor="middle">${body}</g></svg>`,
+    ),
+  )
+    .png()
+    .toBuffer();
+const line = (x: number, y: number, size: number, text: string, bold = false) =>
+  `<text x="${x}" y="${y}" font-size="${size}" font-weight="${bold ? "bold" : "normal"}">${text}</text>`;
+const connection =
+  "We both jump from Frank Ocean to Solange without missing a beat. We both have Indie Pop as a top genre. We each played Motion Sickness by Phoebe Bridgers more than 40 times.";
+const twinCards = () =>
+  Promise.all([
+    card(
+      line(450, 460, 44, "My Audio Twin", true) +
+        line(450, 565, 30, "Located close to:") +
+        line(450, 640, 56, "Toronto, Canada", true) +
+        line(255, 745, 30, "Age") +
+        line(645, 745, 30, "Star sign") +
+        line(255, 805, 44, "24", true) +
+        line(645, 805, 44, "Gemini", true) +
+        line(255, 890, 30, "Usually listens") +
+        line(645, 890, 30, "Joined Spotify") +
+        line(255, 950, 44, "Evening", true) +
+        line(645, 950, 44, "June", true) +
+        line(645, 1000, 44, "2018", true) +
+        line(600, 1540, 34, "SPOTIFY.COM/WRAPPED", true),
+    ),
+    card(
+      line(450, 400, 46, "From your", true) +
+        line(450, 455, 46, "twin’s library", true) +
+        `<rect x="200" y="530" width="500" height="500" fill="#2a3a5c"/>` +
+        line(450, 1125, 46, "Good Days", true) +
+        line(450, 1185, 32, "SZA") +
+        line(450, 1255, 30, "They’ve played it 25 times. We think you might") +
+        line(450, 1295, 30, "like it too."),
+    ),
+    card(
+      line(450, 255, 44, "How We’re Connected", true) +
+        line(450, 1030, 29, "We both jump from Frank Ocean to Solange") +
+        line(450, 1070, 29, "without missing a beat.") +
+        line(
+          450,
+          1140,
+          29,
+          "We both have Indie Pop as a top genre. We each played",
+        ) +
+        line(
+          450,
+          1180,
+          29,
+          "Motion Sickness by Phoebe Bridgers more than 40 times.",
+        ) +
+        line(600, 1540, 34, "SPOTIFY.COM/WRAPPED", true),
+    ),
+  ]);
+
+test("screenshots fill every twin box; then search, ask for an email, meet a twin, and come back to leave", async ({
   page,
   playwright,
+  browser,
 }, testInfo) => {
-  const suffix = `${Date.now()}-${testInfo.project.name}`;
-  const email = `listener-a-${suffix}@example.test`;
+  const mine = `Listener A ${testInfo.project.name}`;
+  const address = `listener.a.${testInfo.project.name}@example.com`;
+  const mail = (subject: RegExp) =>
+    inbox.to(address).filter((message) => subject.test(message.subject));
   const other = await playwright.request.newContext({
     baseURL,
     extraHTTPHeaders: { Origin: baseURL },
   });
-  const otherName = `Listener B ${testInfo.project.name}`;
-  let otherExists = false;
+  const box = (label: string) => page.getByLabel(label, { exact: true });
   try {
-    await page.goto("/join");
-    await page
-      .getByLabel("Display name", { exact: true })
-      .fill(`Listener A ${testInfo.project.name}`);
-    await page.getByLabel("Email", { exact: true }).fill(email);
-    await page.getByLabel("Password", { exact: true }).fill(password);
-    await page.getByRole("checkbox").check();
-    await page
-      .getByRole("button", { name: "Create my account", exact: true })
-      .click();
-    await expect(page).toHaveURL(/\/profile$/);
-    await page.getByLabel("Your age", { exact: true }).fill("27");
-    await page.getByLabel("Your city", { exact: true }).fill("London");
-    await page
-      .getByLabel("Your country", { exact: true })
-      .fill("United Kingdom");
-    await page
-      .getByRole("combobox", { name: "Your star sign", exact: true })
-      .selectOption("Virgo");
-    await page
-      .getByRole("combobox", { name: "You listen most in the…", exact: true })
-      .selectOption("morning");
-    await page
-      .getByLabel("Year you joined Spotify", { exact: true })
-      .fill("2016");
+    // Playwright only clicks things that have stopped moving, and here nothing
+    // ever does. Motion has its own test above; this one runs with it reduced.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    // Something typed by hand is the person's own; a screenshot must not replace it.
+    await box("Twin’s country").selectOption("Brazil");
+    // Recognition runs in the browser; nothing is uploaded.
+    const uploads: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() !== "GET") uploads.push(request.url());
+    });
+    const [twin, song, connected] = await twinCards();
+    await box("Add twin screenshots").setInputFiles(
+      [twin, song, connected].map((buffer, index) => ({
+        name: `twin-${index + 1}.png`,
+        mimeType: "image/png",
+        buffer,
+      })),
+    );
+    await expect(page.getByText("twin-3.png", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(/Found your “How we’re connected” card/),
+    ).toBeVisible({ timeout: 150_000 });
+    await expect(
+      page.getByText(/Found your Audio Twin card and filled in 6 boxes/),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Found your twin’s song and filled in 3 boxes/),
+    ).toBeVisible();
+    expect(uploads, "screenshots must stay on the device").toEqual([]);
+
+    // Every box about the twin is filled in from the three screens.
+    await expect(box("Twin’s city")).toHaveValue("Toronto");
+    await expect(box("Twin’s age")).toHaveValue("24");
+    await expect(box("Twin’s star sign")).toHaveValue("Gemini");
+    await expect(box("Twin usually listens")).toHaveValue("evening");
+    await expect(box("Twin joined Spotify: month")).toHaveValue("6");
+    await expect(box("Twin joined Spotify: year")).toHaveValue("2018");
+    await expect(box("Song title")).toHaveValue("Good Days");
+    await expect(box("Song artist")).toHaveValue("SZA");
+    await expect(box("Times they’ve played it")).toHaveValue("25");
+    await expect(box("What that screen says")).toHaveValue(connection);
+    await expect(page.locator("#start label.read")).toHaveCount(10);
+    // ...except the one typed by hand, and everything the person says about themselves.
+    await expect(box("Twin’s country")).toHaveValue("Brazil");
+    for (const own of [
+      "Display name",
+      "Your age",
+      "Your city",
+      "Your country",
+      "Your star sign",
+    ])
+      await expect(box(own)).toHaveValue("");
+    // Correcting a box makes it the person's own.
+    await box("Twin’s country").selectOption("Canada");
+    await box("Song title").fill("Good Days (Live)");
+    await expect(page.locator("#start label.read")).toHaveCount(9);
+
+    await box("Display name").fill(mine);
+    await box("Your age").fill("27");
+    await box("Your city").fill("London");
+    await box("Your country").selectOption("United Kingdom");
+    await box("Your star sign").selectOption("Virgo");
+    await box("You usually listen in the…").selectOption("morning");
+    await box("You joined Spotify: month").selectOption("3");
+    await box("You joined Spotify: year").fill("2016");
+    await box("Spotify profile link").fill(
+      "https://open.spotify.com/user/listener.a",
+    );
     await page.screenshot({
-      path: path.join(reviewDir, `${testInfo.project.name}-profile.png`),
+      path: path.join(reviewDir, `${testInfo.project.name}-form.png`),
       fullPage: true,
       animations: "disabled",
     });
+    await page.getByRole("checkbox").check();
     await page
-      .getByRole("button", { name: "Save & continue", exact: true })
+      .getByRole("button", { name: "Find my twin", exact: true })
       .click();
-    await expect(
-      page.getByRole("heading", { name: "Your year, on record." }),
-    ).toBeVisible();
 
-    const image = await sharp(
-      Buffer.from(
-        `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1100"><rect width="100%" height="100%" fill="white"/><g fill="black" font-family="Arial" font-size="46"><text x="70" y="90">Top Artists</text><text x="70" y="170">1. Frank Ocean</text><text x="70" y="250">2. SZA</text><text x="70" y="370">Top Songs</text><text x="70" y="450">1. Pink + White</text><text x="70" y="530">2. Good Days</text><text x="70" y="650">Top Genres</text><text x="70" y="730">1. R&amp;B</text><text x="70" y="850">48,321 minutes listened</text></g></svg>`,
-      ),
-    )
-      .png()
-      .toBuffer();
-    await page
-      .getByLabel("Upload Wrapped screenshots", { exact: true })
-      .setInputFiles({
-        name: "wrapped-test.png",
-        mimeType: "image/png",
-        buffer: image,
-      });
+    // Nobody fits the description yet, so the page says so and offers an email.
     await expect(
-      page.getByText("wrapped-test.png", { exact: true }),
+      page.getByRole("heading", { name: "Not here yet" }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Read text", exact: true }).click();
     await expect(
-      page.getByLabel("Review the extracted text", { exact: true }),
-    ).toBeVisible({ timeout: 100_000 });
-    await expect(
-      page.getByLabel("Review the extracted text", { exact: true }),
-    ).toHaveValue(/Frank Ocean/);
-    await page
-      .getByRole("button", { name: "Apply recognized details", exact: true })
-      .click();
-    await expect(page.getByLabel("Top artists", { exact: true })).toHaveValue(
-      /Frank Ocean/,
+      page.getByText(/No one in the search matches your twin’s description/),
+    ).toBeVisible();
+    // Saved, so this browser no longer needs the way back in.
+    await expect(page.locator(".door")).toHaveCount(0);
+    const alertEmail = box("Email for your alert");
+    await alertEmail.fill("listener@nowhere");
+    await page.getByRole("button", { name: "Notify me", exact: true }).click();
+    await expect(page.locator("#twin").getByRole("alert")).toContainText(
+      "name@example.com",
     );
-    // Correcting recognition is part of the real workflow; saved values must follow the user.
-    await page
-      .getByLabel("Top artists", { exact: true })
-      .fill("Frank Ocean\nSZA");
-    await page
-      .getByLabel("Top songs", { exact: true })
-      .fill("Pink + White\nGood Days");
-    await page.getByLabel("Top genres", { exact: true }).fill("R&B");
-    await page.getByLabel("Minutes listened", { exact: true }).fill("48321");
-    await page
-      .getByRole("button", { name: "Save & continue", exact: true })
-      .click();
-    await page.getByLabel("Twin’s city", { exact: true }).fill("Toronto");
-    await page.getByLabel("Twin’s country", { exact: true }).fill("Canada");
-    await page.getByLabel("Twin’s age", { exact: true }).fill("24");
-    await page
-      .getByRole("combobox", { name: "Twin’s star sign", exact: true })
-      .selectOption("Gemini");
-    await page
-      .getByRole("combobox", { name: "Twin’s listening time", exact: true })
-      .selectOption("evening");
-    await page
-      .getByLabel("Year your twin joined Spotify", { exact: true })
-      .fill("2018");
-    await page
-      .getByLabel("The song your twin gave you", { exact: true })
-      .fill("Good Days");
-    await page.getByRole("checkbox", { name: /Put me on the map/ }).check();
-
-    const registered = await other.post("/api/auth/register", {
-      data: {
-        name: otherName,
-        email: `listener-b-${suffix}@example.test`,
-        password,
-      },
+    await alertEmail.fill(address);
+    await page.getByRole("button", { name: "Notify me", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "You’re on the list." }),
+    ).toBeVisible();
+    await expect(page.getByText(`We’ll email ${address}`)).toBeVisible();
+    // The same address now sits in the form, where it can be changed.
+    await expect(box("Your email")).toHaveValue(address);
+    await page.locator("#twin").scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: path.join(reviewDir, `${testInfo.project.name}-no-twin.png`),
+      animations: "disabled",
     });
-    expect(registered.status()).toBe(201);
-    otherExists = true;
-    const savedOther = await other.put("/api/profile", {
+
+    // No login: the same browser simply comes back to its answers.
+    await page.reload();
+    await expect(box("Display name")).toHaveValue(mine);
+    await expect(box("Twin’s city")).toHaveValue("Toronto");
+    await expect(box("Song title")).toHaveValue("Good Days (Live)");
+    await expect(box("Your email")).toHaveValue(address);
+    await expect(
+      page.getByRole("heading", { name: "You’re on the list." }),
+    ).toBeVisible();
+
+    const joined = await other.put("/api/profile", {
       data: {
         ...emptyProfile,
-        name: otherName,
+        // A name is optional; this listener leaves it out.
         age: 24,
         city: "Toronto",
         country: "Canada",
         starSign: "Gemini",
         listeningTime: "evening",
+        joinedMonth: 6,
         joinedYear: 2018,
-        topArtists: ["Frank Ocean", "SZA"],
-        topSongs: ["Pink + White", "Good Days"],
-        genres: ["R&B"],
-        minutes: 48321,
-        discoverable: true,
-        spotifyUrl: "https://open.spotify.com/user/should-remain-private",
-        shareContact: false,
+        spotifyUrl: "https://open.spotify.com/user/listener.b",
         twinClues: {
           city: "London",
           country: "United Kingdom",
           age: 27,
           starSign: "Virgo",
           listeningTime: "morning",
+          joinedMonth: 3,
           joinedYear: 2016,
-          song: "Pink + White",
+          song: "Hyperballad",
+          songArtist: "Björk",
+          songPlays: 40,
+          connection,
         },
+        consent: true,
       },
     });
-    expect(savedOther.ok()).toBe(true);
-    await page
-      .getByRole("button", { name: "Save & find my twin", exact: true })
-      .click();
-    await expect(page).toHaveURL(/\/matches$/);
-    await expect(
-      page.getByRole("heading", { name: otherName, exact: true }),
-    ).toBeVisible();
-    const matches = await (await page.request.get("/api/matches")).json();
-    const result = matches.matches.find(
-      (match: { profile: { name: string } }) =>
-        match.profile.name === otherName,
+    expect(joined.ok()).toBe(true);
+    const theirSearch = (await joined.text()) as string;
+    expect(JSON.parse(theirSearch).search.twins[0].profile.name).toBe(mine);
+    expect(theirSearch, "a twin never sees the email address").not.toContain(
+      "@example.com",
     );
-    expect(result.tasteScore).toBe(100);
-    expect(result.clueScore).toBe(100);
-    expect(result.profile.spotifyUrl).toBe("");
-    expect(result.profile.email).toBeUndefined();
+
+    await page
+      .getByRole("button", { name: "Check again", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Mystery listener", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("Possible Audio Twin")).toBeVisible();
+    await expect(
+      page.getByText("Your “How we’re connected” cards say the same thing"),
+    ).toBeVisible();
+    // What their Wrapped says about their twin, so this listener can tell it is them.
+    await expect(page.locator(".proof")).toContainText(
+      "Their Wrapped says their twin has played Hyperballad by Björk 40 times. Sound like you?",
+    );
+    await expect(
+      page.getByRole("link", { name: /Spotify profile/ }),
+    ).toHaveAttribute("href", "https://open.spotify.com/user/listener.b");
+    const saved = await (await page.request.get("/api/profile")).json();
+    expect(saved.profile.twinClues).toEqual({
+      city: "Toronto",
+      country: "Canada",
+      age: 24,
+      starSign: "Gemini",
+      listeningTime: "evening",
+      joinedMonth: 6,
+      joinedYear: 2018,
+      song: "Good Days (Live)",
+      songArtist: "SZA",
+      songPlays: 25,
+      connection,
+    });
+    expect(saved.search.twins[0].score).toBe(100);
+    expect(saved.search.twins[0].matched).toBe(15);
+    expect(saved.search.twins[0].sameConnection).toBe(true);
+    await page.locator("#twin").scrollIntoViewIfNeeded();
     await page.screenshot({
-      path: path.join(reviewDir, `${testInfo.project.name}-matches.png`),
-      fullPage: true,
+      path: path.join(reviewDir, `${testInfo.project.name}-twin.png`),
       animations: "disabled",
     });
 
-    const saved = await (await page.request.get("/api/profile")).json();
-    expect(saved.profile.topArtists).toEqual(["Frank Ocean", "SZA"]);
-    expect(saved.profile.minutes).toBe(48321);
-    expect(saved.uploads).toHaveLength(1);
-    const privateImage = saved.uploads[0].url;
-    expect((await other.get(privateImage)).status()).toBe(404);
-    const exportResponse = await page.request.get("/api/account/export");
-    expect(exportResponse.ok()).toBe(true);
-    expect(exportResponse.headers()["content-disposition"]).toContain(
-      "attachment",
-    );
+    // The twin joining set off the one email that was asked for. Its link opens
+    // the result in a browser that has never seen this site.
+    await expect.poll(() => mail(/just joined/).length).toBe(1);
+    const elsewhere = await browser.newContext({ reducedMotion: "reduce" });
+    try {
+      const phone = await elsewhere.newPage();
+      await phone.goto(linkIn(mail(/just joined/)[0]).url);
+      await expect(
+        phone.getByRole("heading", { name: "Mystery listener", exact: true }),
+      ).toBeVisible();
+      await expect(phone.getByLabel("Display name")).toHaveValue(mine);
+    } finally {
+      await elsewhere.close();
+    }
 
-    await page.getByRole("link", { name: "Your profile", exact: true }).click();
-    await page.getByRole("button", { name: /Your twin’s clues/ }).click();
-    await page.getByRole("checkbox", { name: /Put me on the map/ }).uncheck();
-    await page
-      .getByRole("button", { name: "Save & find my twin", exact: true })
-      .click();
-    await expect(page).toHaveURL(/\/matches$/);
-    const hiddenMatches = await (await other.get("/api/matches")).json();
-    expect(
-      hiddenMatches.matches.some(
-        (match: { profile: { id: string } }) =>
-          match.profile.id === saved.profile.id,
-      ),
-    ).toBe(false);
+    // Later, on a device with no memory of them: the email they left gets them
+    // back to their answers, where they can change them or leave the search.
+    const later = await browser.newContext({ reducedMotion: "reduce" });
+    try {
+      const fresh = await later.newPage();
+      const field = (label: string) => fresh.getByLabel(label, { exact: true });
+      await fresh.goto("/");
+      const door = fresh.locator(".door");
+      await expect(field("Display name")).toHaveValue("");
+      // Typing the address shows nothing by itself: the way in goes to its inbox.
+      await field("The email you left").fill(address);
+      await door.getByRole("button", { name: "Email me a link" }).click();
+      await expect(door.getByRole("status")).toContainText(
+        "If that address is in the search, a link is on its way.",
+      );
+      await expect(field("Display name")).toHaveValue("");
+      await expect.poll(() => mail(/link back/).length).toBe(1);
+      const { url } = linkIn(mail(/link back/)[0]);
 
-    await page.getByRole("link", { name: "Your profile", exact: true }).click();
-    await page.getByText("Privacy & account controls", { exact: true }).click();
-    await page.getByText("Delete my account", { exact: true }).click();
+      await fresh.goto(url);
+      await expect(
+        door.getByRole("heading", { name: "Welcome back." }),
+      ).toBeVisible();
+      await expect(fresh).toHaveURL(/\/$/);
+      // Everything they entered is back in its box.
+      await expect(field("Display name")).toHaveValue(mine);
+      await expect(field("Your age")).toHaveValue("27");
+      await expect(field("Your star sign")).toHaveValue("Virgo");
+      await expect(field("Twin’s city")).toHaveValue("Toronto");
+      await expect(field("Song title")).toHaveValue("Good Days (Live)");
+      await expect(field("What that screen says")).toHaveValue(connection);
+      await expect(field("Your email")).toHaveValue(address);
+      await expect(
+        fresh.getByRole("button", { name: "Update and search again" }),
+      ).toBeVisible();
+      await fresh.screenshot({
+        path: path.join(reviewDir, `${testInfo.project.name}-back.png`),
+        animations: "disabled",
+      });
+
+      // They can change an answer...
+      await field("Your city").fill("Manchester");
+      await fresh
+        .getByRole("button", { name: "Update and search again" })
+        .click();
+      await expect(
+        fresh.getByRole("heading", { name: "Mystery listener", exact: true }),
+      ).toBeVisible();
+      expect(
+        (await (await fresh.request.get("/api/profile")).json()).profile.city,
+      ).toBe("Manchester");
+
+      // ...or open the link again and take themselves out of the search.
+      await fresh.goto(url);
+      await door
+        .getByRole("button", { name: "Remove me from the search" })
+        .click();
+      await expect(
+        door.getByText("Delete your answers and email"),
+      ).toBeVisible();
+      await door
+        .getByRole("button", { name: "Yes, remove me", exact: true })
+        .click();
+      await expect(
+        fresh.getByText(/You’re out of the search/),
+      ).toBeInViewport();
+      await expect(field("Display name")).toHaveValue("");
+      await expect(field("Twin’s city")).toHaveValue("");
+      await expect(field("Your email")).toHaveValue("");
+      expect(await (await fresh.request.get("/api/profile")).json()).toEqual({
+        profile: null,
+        search: null,
+      });
+      // The link died with the answers it opened.
+      await fresh.goto(url);
+      await expect(door).toContainText("That link has run out");
+    } finally {
+      await later.close();
+    }
+
+    // Removed everywhere: the first browser has nothing left either, and the
+    // other listener no longer has a twin.
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: "Been here before?" }),
+    ).toBeVisible();
+    await expect(box("Display name")).toHaveValue("");
+    const afterwards = await (await other.get("/api/profile")).json();
+    expect(afterwards.search.twins).toEqual([]);
+
+    // Leaving also works from under the result, in the browser that joined.
+    await box("Your age").fill("52");
+    await box("Your star sign").selectOption("Taurus");
+    await page.getByRole("checkbox").check();
     await page
-      .getByLabel("Confirm your password", { exact: true })
-      .fill(password);
-    await page
-      .getByRole("button", {
-        name: "Permanently delete my account",
-        exact: true,
-      })
+      .getByRole("button", { name: "Find my twin", exact: true })
       .click();
-    await expect(page).toHaveURL(`${baseURL}/`);
-    expect((await page.request.get("/api/profile")).status()).toBe(401);
-    expect((await page.request.get(privateImage)).status()).toBe(401);
+    await expect(
+      page.getByRole("heading", { name: "Not here yet" }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Remove me from the search" })
+      .click();
+    await page
+      .getByRole("button", { name: "Yes, remove me", exact: true })
+      .click();
+    await expect(page.getByText(/You’re out of the search/)).toBeVisible();
+    await expect(box("Your age")).toHaveValue("");
+    expect(await (await page.request.get("/api/profile")).json()).toEqual({
+      profile: null,
+      search: null,
+    });
   } finally {
-    await removeAccount(page.request);
-    if (otherExists) await removeAccount(other);
+    await removeListener(page.request);
+    await removeListener(other);
     await other.dispose();
   }
 });

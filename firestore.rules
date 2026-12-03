@@ -1,0 +1,12 @@
+rules_version = '2';
+
+// Nothing in this database is read or written from a browser. The site's server
+// uses a service account, which these rules do not apply to, so everyone else
+// is refused outright.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,5 +1,5 @@
 {
-  "name": "spotify-twin",
+  "name": "spotifindmytwin",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -8,17 +8,20 @@
     "start": "next start --hostname 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "test:e2e": "playwright test"
+    "test:firestore": "npx -y firebase-tools emulators:exec --only firestore --project demo-spotifindmytwin \"npm test\"",
+    "test:e2e": "playwright test",
+    "firebase:check": "tsx scripts/check-firebase.ts"
   },
   "engines": {
-    "node": ">=24.0.0"
+    "node": "24.x"
   },
   "dependencies": {
+    "firebase-admin": "^14.5.1",
     "lucide-react": "^1.86.0",
     "next": "^16.5.0",
+    "nodemailer": "^10.6.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "sharp": "^0.35.6",
     "tesseract.js": "^7.0.0",
     "zod": "^4.6.7"
   },
@@ -28,6 +31,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "prettier": "^3.10.1",
+    "sharp": "^0.35.6",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }
