@@ -1,0 +1,40 @@
+name: Retry queued emails
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+concurrency:
+  group: retry-emails
+  cancel-in-progress: false
+jobs:
+  retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Retry saved deliveries
+        env:
+          APP_ORIGIN: https://spotify-twin-sigma.vercel.app
+        run: |
+          node <<'JS'
+          (async () => {
+            const origin = process.env.APP_ORIGIN;
+            const tokenUrl = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+            tokenUrl.searchParams.set('audience', origin);
+            const identity = await fetch(tokenUrl, { headers: { Authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` } });
+            if (!identity.ok) throw new Error(`Identity request failed: ${identity.status}`);
+            const { value } = await identity.json();
+            // A bounded batch avoids exceeding the serverless function deadline.
+            for (let batch = 0; batch < 4; batch++) {
+              const response = await fetch(`${origin}/api/cron/alerts`, {
+                headers: { Authorization: `Bearer ${value}` }, signal: AbortSignal.timeout(65000),
+              });
+              if (!response.ok) throw new Error(`Retry endpoint failed: ${response.status}`);
+              const result = await response.json();
+              console.log(JSON.stringify(result));
+              if (!result.sent) break;
+            }
+          })().catch(error => { console.error(error.message); process.exitCode = 1; });
+          JS

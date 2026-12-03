@@ -11,6 +11,7 @@ import {
 } from "@/lib/server";
 import { emailSchema } from "@/lib/validation";
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 /**
  * "Been here before?": email a link that opens the answers saved under this

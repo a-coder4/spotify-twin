@@ -47,13 +47,22 @@ export default function Privacy() {
           </p>
           <h2>Your email</h2>
           <p>
-            Leaving an email address is optional, and it is never shown to
-            anyone, your twin included. It is used for two things only: one
-            message when someone matching your twin’s description joins, and a
-            link back to your answers when you ask for one. Both messages
-            contain a private link that opens your answers without a password,
-            so treat it like a key and don’t forward it. You can remove your
-            address at any time.
+            Leaving an email address is optional. It stays private unless you
+            and a possible twin both explicitly agree to share addresses. We use
+            it for a match alert, connection updates, and a link back to your
+            answers when you ask for one. These messages contain a private link
+            that opens your answers without a password, so treat it like a key
+            and don’t forward it. You can remove your address at any time.
+          </p>
+          <h2>Connecting with a match</h2>
+          <p>
+            Both people must verify their saved email by opening an emailed
+            link, then separately agree to share it with each other. We keep
+            these choices and pending email delivery attempts with your answers.
+            You can decline, withdraw, or revoke a connection. Revoking stops
+            future access on this site; it cannot erase an address someone
+            already saw. Changing or removing your email revokes your sharing
+            choices.
           </p>
           <h2>Coming back on another device</h2>
           <p>
@@ -67,9 +76,11 @@ export default function Privacy() {
           <p>
             We compare what Wrapped told you about your twin with other
             listeners’ details, and theirs with yours, and check whether your
-            “How we’re connected” screens say the same thing. Results are
-            estimates from what people entered. They are not confirmed by
-            Spotify, and we never access your Spotify account.
+            connection cards have similar wording. That wording is supporting
+            context, not proof. Possible twins need different known countries
+            and at least three distinct matching clues. Results are estimates
+            from what people entered. They are not confirmed by Spotify, and we
+            never access your Spotify account.
           </p>
           <h2>Removing your data</h2>
           <p>

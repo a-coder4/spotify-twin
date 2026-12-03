@@ -37,3 +37,7 @@ Three user-supplied Wrapped 2026 references: the artist share cards, the "2026 W
 ## Product Principles
 
 Real listeners and explained matches. Screenshots stay on the device. Review what was read before sending it. One page, no account, easy editing and removal. Honest about what a match is and is not.
+
+## Reliability and contact update
+
+The user requested fixes to the end-to-end audit: conservative distinct-clue matching, complete candidate retrieval, mutual email contact requests, and durable independent notification retries. Email stays private until both verified listeners explicitly consent. The original Spotify-only contact restriction is superseded by this authorized contact flow. All candidate results remain suggestions.

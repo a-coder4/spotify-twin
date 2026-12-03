@@ -130,7 +130,7 @@ test("matching normalizes names, calls a mutual clue fit a twin, and keeps conta
     city: "  LISBON ",
   });
   assert.equal(twin.score, 100);
-  assert.equal(twin.matched, 8);
+  assert.equal(twin.matched, 4);
   assert.equal(twin.isTwin, true);
   assert.equal(twin.profile.spotifyUrl, "https://open.spotify.com/user/bob");
   assert.deepEqual(twin.evidence, [
@@ -382,6 +382,15 @@ test("an outage keeps the alert queued for later, and a refused address is marke
   assert.equal(dana.body.search.twins[0].profile.name, "Carol");
   assert.equal((await data.store().get(carol.id))!.alert, "queued");
   box.down(false);
+  await data
+    .store()
+    .update(carol.id, (current) => ({
+      ...current!,
+      mail: {
+        ...current!.mail,
+        alert: { ...current!.mail!.alert!, availableAt: 0 },
+      },
+    }));
   await join("Dana", "", dana.cookie);
   assert.equal((await data.store().get(carol.id))!.alert, "sent");
   assert.equal(box.to("carol@example.com").length, 1);
@@ -455,10 +464,15 @@ test("one address on two sets of answers gets a link to each", async () => {
     email: "shared@example.com",
   }));
   await back.POST(request("api/link", "POST", { email: "shared@example.com" }));
-  const [message] = box.to("shared@example.com");
-  const keys = [...message.body.matchAll(/\/t\/([a-f0-9]{32})/g)].map(
-    (found) => found[1],
-  );
+  const messages = box
+    .to("shared@example.com")
+    .filter((message) => message.subject.includes("link back"));
+  const keys = [
+    ...messages
+      .map((message) => message.body)
+      .join("\n")
+      .matchAll(/\/t\/([a-f0-9]{32})/g),
+  ].map((found) => found[1]);
   assert.equal(new Set(keys).size, 2);
   const opened = await Promise.all(
     [...new Set(keys)].map(async (key) => mine(cookie(await open(key)))),

@@ -1,18 +1,20 @@
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import {
   Timestamp,
+  FieldPath,
   getFirestore,
   initializeFirestore,
   type DocumentData,
   type Firestore,
   type QuerySnapshot,
+  type Query,
 } from "firebase-admin/firestore";
 import { keysOf } from "./matching";
-import type { Listener, Session, Store } from "./store";
+import { mailDueAt, type Listener, type Session, type Store } from "./store";
 import { emptyProfile, emptyTwinClues } from "./types";
 
-/** Most listeners one search will read for each of its two lookups. */
-export const SEARCH_CAP = 150;
+/** Page size, never a limit on who can be found. */
+const SEARCH_PAGE = 250;
 /** Most sets of answers one email address is sent links to. */
 export const SAME_EMAIL_CAP = 3;
 /** Most alerts delivered after any one save. */
@@ -93,6 +95,10 @@ function toDocument(listener: Listener) {
     twinKey: keys.twin,
     email: listener.email,
     alert: listener.alert,
+    verifiedEmail: listener.verifiedEmail ?? "",
+    contacts: listener.contacts ?? {},
+    mail: listener.mail ?? {},
+    mailDueAt: mailDueAt(listener),
   };
 }
 /** Answers saved before a field existed read back with that field empty. */
@@ -106,12 +112,30 @@ function toListener(data: DocumentData | undefined): Listener | null {
     },
     email: data.email || "",
     alert: data.alert ?? null,
+    verifiedEmail: data.verifiedEmail || "",
+    contacts: data.contacts ?? {},
+    mail: data.mail ?? {},
   };
 }
 const listenersIn = (found: QuerySnapshot) =>
   found.docs
     .map((doc) => toListener(doc.data()))
     .filter((listener) => listener !== null);
+
+async function allPages(query: Query): Promise<Listener[]> {
+  const ordered = query.orderBy(FieldPath.documentId());
+  let page = await ordered.limit(SEARCH_PAGE).get();
+  const result: Listener[] = [];
+  while (page.size) {
+    result.push(...listenersIn(page));
+    if (page.size < SEARCH_PAGE) break;
+    page = await ordered
+      .startAfter(page.docs[page.size - 1])
+      .limit(SEARCH_PAGE)
+      .get();
+  }
+  return result;
+}
 
 /** `prefix` keeps the self-check (npm run firebase:check) out of the real collections. */
 export function firestoreStore(prefix = ""): Store {
@@ -133,25 +157,17 @@ export function firestoreStore(prefix = ""): Store {
     },
     async remove(id) {
       const held = await sessions.where("listenerId", "==", id).get();
-      const batch = db.batch();
+      const batch = db.bulkWriter();
       for (const session of held.docs) batch.delete(session.ref);
       batch.delete(listeners.doc(id));
-      await batch.commit();
+      await batch.close();
     },
-    async candidates(keys, except) {
-      const filed = (field: "selfKey" | "twinKey", wanted: string[]) =>
-        wanted.length
-          ? listeners.where(field, "in", wanted).limit(SEARCH_CAP).get()
-          : null;
-      const found = new Map<string, Listener>();
-      for (const result of await Promise.all([
-        filed("selfKey", keys.self),
-        filed("twinKey", keys.twin),
-      ]))
-        for (const listener of result ? listenersIn(result) : [])
-          if (listener.profile.id !== except)
-            found.set(listener.profile.id, listener);
-      return [...found.values()];
+    async candidates(_keys, except) {
+      // Full recall matters more than the old age/sign prefilter. A paged scan
+      // also finds legacy profiles and cards missing either demographic clue.
+      return (await allPages(listeners)).filter(
+        (listener) => listener.profile.id !== except,
+      );
     },
     async count() {
       return (await listeners.count().get()).data().count;
@@ -162,9 +178,22 @@ export function firestoreStore(prefix = ""): Store {
       );
     },
     async queued() {
-      return listenersIn(
-        await listeners.where("alert", "==", "queued").limit(QUEUE_BATCH).get(),
+      const [due, legacy] = await Promise.all([
+        listeners
+          .where("mailDueAt", "<=", Date.now())
+          .orderBy("mailDueAt")
+          .limit(QUEUE_BATCH)
+          .get(),
+        allPages(listeners.where("alert", "==", "queued")),
+      ]);
+      const found = new Map(
+        listenersIn(due).map((listener) => [listener.profile.id, listener]),
       );
+      for (const listener of legacy)
+        if (!listener.mail?.alert) found.set(listener.profile.id, listener);
+      return [...found.values()]
+        .sort((a, b) => mailDueAt(a) - mailDueAt(b))
+        .slice(0, QUEUE_BATCH);
     },
     async session(tokenHash) {
       const data = (await sessions.doc(tokenHash).get()).data();
@@ -173,6 +202,7 @@ export function firestoreStore(prefix = ""): Store {
             listenerId: data.listenerId,
             kind: data.kind,
             expiresAt: (data.expiresAt as Timestamp).toMillis(),
+            email: data.email || "",
           }
         : null;
     },
@@ -181,6 +211,7 @@ export function firestoreStore(prefix = ""): Store {
       await sessions.doc(tokenHash).set({
         listenerId: session.listenerId,
         kind: session.kind,
+        email: session.email ?? "",
         expiresAt: Timestamp.fromMillis(session.expiresAt),
       });
     },

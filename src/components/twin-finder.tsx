@@ -112,6 +112,8 @@ export default function TwinFinder() {
   const [gone, setGone] = useState(false);
   const [shots, setShots] = useState<Shot[]>([]);
   const [search, setSearch] = useState<TwinSearch | null>(null);
+  const [shownTwins, setShownTwins] = useState(5);
+  const [shownNear, setShownNear] = useState(12);
   const [busy, setBusy] = useState<"" | "saving" | "checking" | "removing">("");
   const [error, setError] = useState("");
   // Removal can be asked for at either end of the page; its outcome shows there.
@@ -187,6 +189,24 @@ export default function TwinFinder() {
     const urls = shotUrls.current;
     return () => urls.forEach((url) => URL.revokeObjectURL(url));
   }, []);
+  // Keep incoming requests current while leaving unsaved form edits alone.
+  const hasSaved = !!search;
+  useEffect(() => {
+    if (!hasSaved) return;
+    let live = true;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible")
+        call("/api/profile", "GET")
+          .then((data) => {
+            if (live && data.search) setSearch(data.search);
+          })
+          .catch(() => {});
+    }, 60_000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [hasSaved]);
 
   function update<K extends keyof ProfileInput>(
     key: K,
@@ -506,7 +526,7 @@ export default function TwinFinder() {
                 fix anything we misread.
               </>
             ) : (
-              "Type in what the three screens say. Their age and star sign matter most; leave blank anything yours doesn’t show."
+              "Type in what the three screens say. Include their country and as many different clues as you can; leave blank anything yours doesn’t show."
             )}
           </p>
 
@@ -716,9 +736,9 @@ export default function TwinFinder() {
             <span className="tag">03 · Say hello</span>
             <h2 id="hello-title">Leave a way to reach you.</h2>
             <p>
-              Both are optional. A possible twin sees your Spotify link. Nobody
-              sees your email: it’s for one message when your twin turns up, and
-              for getting back to these answers from another device.
+              Both are optional. A possible twin sees your Spotify link. Your
+              email gets you match alerts and a way back to your answers. You
+              can also choose to share it with a match, after you both agree.
             </p>
           </header>
           <div className="fields">
@@ -797,9 +817,17 @@ export default function TwinFinder() {
           aria-label="Your twin search"
         >
           {search.twins.length ? (
-            search.twins.map((match, index) => (
-              <TwinCard key={match.profile.id} match={match} first={!index} />
-            ))
+            search.twins
+              .slice(0, shownTwins)
+              .map((match, index) => (
+                <TwinCard
+                  key={match.profile.id}
+                  match={match}
+                  first={!index}
+                  search={search}
+                  onSearch={setSearch}
+                />
+              ))
           ) : (
             <NoTwin
               search={search}
@@ -809,15 +837,30 @@ export default function TwinFinder() {
               }}
             />
           )}
+          {search.twins.length > shownTwins && (
+            <button
+              className="button button-ghost small"
+              onClick={() => setShownTwins((count) => count + 5)}
+            >
+              Show more possible twins ({search.twins.length - shownTwins}{" "}
+              remaining)
+            </button>
+          )}
+          {!search.emailReady && (
+            <p className="form-notice" role="status">
+              Email is temporarily unavailable. Your answers are saved; check
+              back here for matches and requests.
+            </p>
+          )}
           {!!search.near.length && (
             <div className="near">
               <h3 className="tag">
                 {search.twins.length
                   ? "Other close fits"
-                  : "Close, but not your twin"}
+                  : "Some clues match — more information needed"}
               </h3>
               <ul>
-                {search.near.map((match, index) => (
+                {search.near.slice(0, shownNear).map((match, index) => (
                   <li
                     key={match.profile.id}
                     className="drift"
@@ -836,6 +879,15 @@ export default function TwinFinder() {
                   </li>
                 ))}
               </ul>
+              {search.near.length > shownNear && (
+                <button
+                  className="button button-ghost small"
+                  onClick={() => setShownNear((count) => count + 12)}
+                >
+                  Show more close fits ({search.near.length - shownNear}{" "}
+                  remaining)
+                </button>
+              )}
             </div>
           )}
           <div className="outcome-actions">
@@ -863,7 +915,17 @@ export default function TwinFinder() {
   );
 }
 
-function TwinCard({ match, first }: { match: TwinMatch; first: boolean }) {
+function TwinCard({
+  match,
+  first,
+  search,
+  onSearch,
+}: {
+  match: TwinMatch;
+  first: boolean;
+  search: TwinSearch;
+  onSearch: (search: TwinSearch) => void;
+}) {
   const twin = match.profile;
   const card = match.theirCard;
   return (
@@ -875,7 +937,7 @@ function TwinCard({ match, first }: { match: TwinMatch; first: boolean }) {
         </div>
         <span className="tag">Possible Audio Twin</span>
         <p className="eyebrow">
-          {first ? "We think we found them" : "Another strong fit"}
+          {first ? "A strong clue match" : "Another strong fit"}
         </p>
         <h2 className="mega name" tabIndex={-1}>
           {twin.name || NAMELESS}
@@ -892,7 +954,7 @@ function TwinCard({ match, first }: { match: TwinMatch; first: boolean }) {
             <strong>
               {match.matched}/{match.cluesCompared}
             </strong>
-            <span>clues line up</span>
+            <span>distinct clues line up</span>
           </p>
         </div>
       </div>
@@ -935,19 +997,144 @@ function TwinCard({ match, first }: { match: TwinMatch; first: boolean }) {
             >
               Spotify profile <ArrowUpRight size={16} />
             </a>
-          ) : (
-            <p className="fine">
-              They haven’t left a Spotify link yet. Add yours above so they can
-              find you.
-            </p>
-          )}
+          ) : null}
         </div>
+        <ContactControls match={match} search={search} onSearch={onSearch} />
         <p className="fine">
           Matched on the clues you both entered. Spotify hasn’t confirmed it, so
-          treat this as a likely twin rather than a certain one.
+          use the cards to check together. Clue fit is not an identity
+          probability.
         </p>
       </div>
     </article>
+  );
+}
+
+function ContactControls({
+  match,
+  search,
+  onSearch,
+}: {
+  match: TwinMatch;
+  search: TwinSearch;
+  onSearch: (search: TwinSearch) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const state = match.contact?.state ?? "none";
+  async function act(
+    action: "verify" | "request" | "accept" | "decline" | "revoke",
+  ) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const data = await call("/api/contact", "POST", {
+        action,
+        targetId: match.profile.id,
+      });
+      if (data.search) onSearch(data.search);
+      if (action === "verify")
+        setNotice(
+          "Open the link in your inbox to verify your email, then return here to connect. Check spam too.",
+        );
+    } catch (problem) {
+      setError(message(problem));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const button = (
+    label: string,
+    action: Parameters<typeof act>[0],
+    primary = false,
+  ) => (
+    <button
+      type="button"
+      className={`button ${primary ? "button-primary" : "button-ghost"} small`}
+      disabled={busy}
+      onClick={() => void act(action)}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div
+      className="connect-controls"
+      aria-label={`Connect with ${match.profile.name || NAMELESS}`}
+    >
+      <h3>
+        {state === "connected"
+          ? "You both said yes."
+          : state === "incoming"
+            ? "They want to connect."
+            : "Say hello."}
+      </h3>
+      {state === "closed" ? (
+        <p className="fine">
+          This connection is closed. Your email is no longer shared here.
+        </p>
+      ) : state === "connected" ? (
+        <>
+          <p>You can now email each other to compare your Wrapped cards.</p>
+          <a
+            className="contact-address"
+            href={`mailto:${match.contact!.email}`}
+          >
+            {match.contact!.email}
+          </a>
+          <p className="fine">
+            Revoking stops future access here; it cannot take back an address
+            already seen.
+          </p>
+          {button("Revoke email sharing", "revoke")}
+        </>
+      ) : (
+        <>
+          <p className="fine">
+            Your email is shared with this person only after you both agree.
+            Opening a verification link does not agree to share it.
+          </p>
+          {!search.alert?.email ? (
+            <p>Add your email above and save your answers to connect.</p>
+          ) : !search.emailVerified ? (
+            <>{button("Verify my email", "verify", true)}</>
+          ) : state === "requested" ? (
+            <>
+              <p role="status">Request saved. Waiting for them to agree.</p>
+              {button("Withdraw request", "revoke")}
+            </>
+          ) : (
+            <div className="connect-actions">
+              {button(
+                state === "incoming"
+                  ? "Accept & share emails"
+                  : "Ask to share emails",
+                state === "incoming" ? "accept" : "request",
+                true,
+              )}
+            </div>
+          )}
+          {state === "incoming" && button("Decline request", "decline")}
+        </>
+      )}
+      {busy && (
+        <p className="fine" role="status">
+          Saving…
+        </p>
+      )}
+      {notice && (
+        <p className="form-notice" role="status">
+          {notice}
+        </p>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -972,12 +1159,13 @@ function NoTwin({
           Not here yet
         </h2>
         <p className="lede">
-          No one in the search matches your twin’s description yet.{" "}
+          No strong clue match yet. Add both countries and at least three
+          different details from the card to narrow the search.{" "}
           {others
             ? `${others} other ${others === 1 ? "listener has" : "listeners have"} joined so far.`
             : "You’re the first one here."}{" "}
-          Your answers are saved, so when your twin turns up, they’ll find you
-          too.
+          Your answers are saved. Matching can find only people who join this
+          site.
         </p>
       </div>
       <div className="result-detail">
@@ -1020,7 +1208,8 @@ function AlertForm({
         <BellRing size={26} />
         <h3>You’re on the list.</h3>
         <p role="status">
-          We’ll email {alert.email} as soon as someone matching your twin joins.
+          We’ll try to email {alert.email} when a possible twin joins. If
+          delivery is interrupted, we retry automatically.
         </p>
         {error && (
           <p className="form-error" role="alert">
@@ -1081,9 +1270,9 @@ function AlertForm({
           `We’ve already emailed ${alert.email}. Press “Notify me” for another alert. `}
         {alert?.state === "failed" &&
           `We tried ${alert.email}, but it wouldn’t take our email. Check the address. `}
-        One email, only when there’s a match. Your address is never shown to
-        anyone, and it’s also how you get back to your answers from another
-        device.
+        One match alert, plus any connection updates you request. Your address
+        stays private unless you and a match both agree to share it. It also
+        gets you back to your answers on another device.
       </p>
     </form>
   );

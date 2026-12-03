@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { appOrigin, listenerForLink, startSession } from "@/lib/server";
+import { store } from "@/lib/store";
 export const runtime = "nodejs";
 
 /**
@@ -12,6 +13,12 @@ export async function GET(
 ) {
   const { key } = await context.params;
   const link = await listenerForLink(key);
+  if (link?.email)
+    await store().update(link.listenerId, (current) =>
+      current && current.email === link.email
+        ? { ...current, verifiedEmail: link.email }
+        : null,
+    );
   const response = NextResponse.redirect(
     new URL(
       !link ? "/#expired" : link.kind === "return" ? "/#back" : "/#twin",

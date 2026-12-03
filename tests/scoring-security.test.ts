@@ -36,6 +36,7 @@ test("matches use only the clues both sides gave, and say how many", () => {
 test("a twin needs three agreeing clues and no real contradiction", () => {
   const a = make("a"),
     b = make("b");
+  a.country = "Canada";
   Object.assign(a.twinClues, { city: "Lima", country: "Peru", age: 24 });
   Object.assign(b, { city: "Lima", country: "Peru", age: 31 });
   // Right place, wrong person: two facts agree and one flatly does not.
@@ -53,6 +54,7 @@ test("a twin needs three agreeing clues and no real contradiction", () => {
 test("“close to” a city forgives the next town over, but not a different country", () => {
   const a = make("a"),
     b = make("b");
+  a.country = "Canada";
   Object.assign(a.twinClues, {
     city: "Oslo",
     country: "Norway",
@@ -128,10 +130,10 @@ test("matching “How we’re connected” screens count, however they were read
   b.twinClues.connection = misread;
   const twins = matchProfiles(a, b);
   assert.equal(twins.sameConnection, true);
-  assert.equal(twins.isTwin, true);
+  assert.equal(twins.isTwin, false);
   assert.equal(
     twins.evidence[0],
-    "Your “How we’re connected” cards say the same thing",
+    "Your connection cards have similar wording (supporting context only)",
   );
   // Somebody else's card neither helps nor hurts.
   b.twinClues.connection = another;
@@ -143,6 +145,7 @@ test("matching “How we’re connected” screens count, however they were read
 test("only a possible twin is shown the song and wording from the other’s cards", () => {
   const a = make("a"),
     b = make("b");
+  a.country = "Canada";
   Object.assign(a.twinClues, { city: "Lima", country: "Peru", age: 24 });
   Object.assign(b, { city: "Lima", country: "Peru", age: 24 });
   Object.assign(b.twinClues, {
@@ -161,7 +164,7 @@ test("only a possible twin is shown the song and wording from the other’s card
   assert.equal(matchProfiles(a, b).isTwin, false);
   assert.equal(matchProfiles(a, b).theirCard, null);
 });
-test("a search reads only listeners filed under the right star sign and age", () => {
+test("legacy index keys remain compatible without restricting candidate retrieval", () => {
   const a = make("a");
   Object.assign(a, { age: 27, starSign: "Virgo" });
   Object.assign(a.twinClues, { age: 24, starSign: "Gemini" });

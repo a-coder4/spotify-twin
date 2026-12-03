@@ -186,3 +186,7 @@ Both are dark pills so they stay legible over the backdrop: wordmark and a tag a
 - **Don't** add a second accent colour to the interface. The ramp belongs to the backdrop.
 - **Don't** let a component move while someone is typing in it.
 - **Don't** present a match as confirmed by Spotify, or show people or scores that are not real.
+
+### Mutual contact controls
+
+Within the result detail, a separated text-and-action group supports verification, request, acceptance, decline and revocation. It uses existing primary and ghost buttons and status/error styles. Verified addresses wrap at any character on narrow screens. Each action disables while pending; consent and the limits of revocation are stated beside the controls. Long result lists expose Show more controls instead of silently truncating.

@@ -58,13 +58,7 @@ function clueComparison(source: Profile, candidate: Profile) {
   return { earned, available, compared, matched };
 }
 
-/**
- * Comparing a listener with everyone who has joined would mean reading the
- * whole database on every search. Star sign and age are the two things every
- * listener must give and every Audio Twin card shows, so each listener is filed
- * under theirs, and under their twin's, and a search only reads the listeners
- * filed where it could match.
- */
+/** Legacy index keys retained for stored-document compatibility, never a search cutoff. */
 const searchKey = (starSign: string, age: number) =>
   `${normalize(starSign)}|${age}`;
 /** Where a listener is filed. `twin` is blank until they give their twin's age and star sign. */
@@ -81,10 +75,7 @@ const around = (key: string) => {
   const [starSign, age] = key.split("|");
   return [-1, 0, 1].map((shift) => searchKey(starSign, Number(age) + shift));
 };
-/**
- * Who to compare a listener with: anyone filed as fitting their twin (`self`),
- * and anyone whose own twin is filed as fitting them (`twin`).
- */
+/** Optional index hints. Stores currently page through every listener for full recall. */
 export function keysToSearch(profile: Profile) {
   const keys = keysOf(profile);
   return { self: around(keys.twin), twin: around(keys.self) };
@@ -104,9 +95,8 @@ const distinctive = (text: string) =>
       .filter((word) => word && !filler.has(word)),
   );
 /**
- * Twins are shown the same "How we're connected" card, so two that read alike
- * are strong evidence. Wording is compared loosely enough to survive a
- * screenshot being misread by a letter or two.
+ * Similar card wording is supporting context, not proof of identity. Spotify
+ * does not document identical cards or reciprocal pairings as guarantees.
  */
 export function sameConnection(left: string, right: string) {
   const a = distinctive(left);
@@ -116,7 +106,6 @@ export function sameConnection(left: string, right: string) {
   for (const word of a) if (b.has(word)) shared++;
   return shared / (a.size + b.size - shared) >= 0.75;
 }
-const CONNECTION_WEIGHT = 4;
 
 /**
  * A twin needs at least this many clues agreeing, and this share of everything
@@ -147,28 +136,58 @@ export function matchProfiles(source: Profile, candidate: Profile): TwinMatch {
     source.twinClues.connection,
     candidate.twinClues.connection,
   );
-  const bonus = connected ? CONNECTION_WEIGHT : 0;
-  const available = forward.available + reverse.available + bonus;
+  const available = forward.available + reverse.available;
   const score = available
-    ? Math.round(((forward.earned + reverse.earned + bonus) / available) * 100)
+    ? Math.round(((forward.earned + reverse.earned) / available) * 100)
     : 0;
-  const matched =
-    forward.matched.length + reverse.matched.length + (connected ? 1 : 0);
+  const matched = new Set([...forward.matched, ...reverse.matched]).size;
   // One line per direction keeps a strong match readable instead of a wall of ticks.
   const evidence: string[] = [];
   if (connected)
-    evidence.push("Your “How we’re connected” cards say the same thing");
+    evidence.push(
+      "Your connection cards have similar wording (supporting context only)",
+    );
   if (forward.matched.length)
     evidence.push(`They fit your twin’s ${listing.format(forward.matched)}`);
   if (reverse.matched.length)
     evidence.push(`You fit their twin’s ${listing.format(reverse.matched)}`);
-  const isTwin = matched >= TWIN_MIN_MATCHES && score >= TWIN_MIN_FIT;
+  // Spotify places Audio Twins in different countries. Unknown countries need
+  // more information; contradictory country clues cannot be outweighed by trivia.
+  const differentCountries =
+    !!source.country &&
+    !!candidate.country &&
+    country(source.country) !== country(candidate.country);
+  const countryConflict = (a: Profile, b: Profile) =>
+    !!a.twinClues.country &&
+    !!b.country &&
+    country(a.twinClues.country) !== country(b.country);
+  const isTwin =
+    differentCountries &&
+    !countryConflict(source, candidate) &&
+    !countryConflict(candidate, source) &&
+    matched >= TWIN_MIN_MATCHES &&
+    Math.max(forward.matched.length, reverse.matched.length) >=
+      TWIN_MIN_MATCHES &&
+    score >= TWIN_MIN_FIT;
   const { song, songArtist, songPlays, connection } = candidate.twinClues;
   return {
     profile: publicProfile(candidate, isTwin),
     score,
     matched,
-    cluesCompared: forward.compared + reverse.compared + (connected ? 1 : 0),
+    cluesCompared: fields.filter(([key]) =>
+      [source, candidate].some((a, index) => {
+        const b = index ? source : candidate;
+        return (
+          a.twinClues[key] !== null &&
+          a.twinClues[key] !== "" &&
+          b[key] !== null &&
+          b[key] !== "" &&
+          (key !== "joinedMonth" ||
+            (a.twinClues.joinedYear === b.joinedYear &&
+              a.twinClues.joinedMonth === b.joinedMonth))
+        );
+      }),
+    ).length,
     isTwin,
     sameConnection: connected,
     evidence,

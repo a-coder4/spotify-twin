@@ -32,10 +32,24 @@ export function emailReady() {
 }
 
 export interface Email {
+  messageId?: string;
   to: string;
   subject: string;
   text: string;
   html: string;
+}
+
+export function contactEmail(to: string, link: string): Email {
+  const intro =
+    "A possible Audio Twin wants to connect with you on spotifindmytwin.";
+  const care =
+    "Open your results to review the request. Your email stays private until you both agree to share addresses. This private sign-in link works for 30 days; do not forward it.";
+  return {
+    to,
+    subject: "Your twin connection has an update",
+    text: plain([intro, link, care]),
+    html: page(intro, button(link, "Review connection"), [care]),
+  };
 }
 /** `refused` means the address itself was turned down, so trying again is pointless. */
 export type Delivery = "sent" | "refused" | "failed";

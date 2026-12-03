@@ -131,7 +131,7 @@ A random, HttpOnly cookie ties the browser to its answers, so returning visitors
 
 A browser with nothing saved shows a **"Been here before?"** card above the form. The visitor enters the email they left, and the site emails that address a link that works for one hour. Opening it signs that browser in and loads their answers into the boxes, under a "Welcome back" card with **Remove me from the search** on it. They can change anything and press "Update and search again", or remove themselves.
 
-Typing an address never shows, changes or deletes anything by itself, because knowing someone's email is not proof of being them. The page gives the same reply whether or not the address is in the search, and takes the same time to give it, so it cannot be used to check who has joined. An address on several sets of answers (up to three) gets a link to each.
+Typing an address never shows, changes or deletes anything by itself, because knowing someone's email is not proof of being them. The page gives the same reply whether or not the address is in the search, and takes the same time to give it, so it cannot be used to check who has joined. An address on several sets of answers (up to three) gets a separate message for each.
 
 ### Screenshots
 
@@ -139,49 +139,45 @@ Screenshot recognition runs entirely in the browser, and **screenshots are never
 
 ## How matching works
 
-Audio Twin clues are compared in both directions: what a listener's cards say about their twin against the other listener's own details, and the reverse. Each clue carries a weight, and anything either side left blank is skipped rather than counted as a contradiction.
+Audio Twin clues are compared against the other person's details in both directions. A reciprocal pairing is not assumed. Blank fields are skipped. City, country and age carry weights of 3, 2 and 2; star sign, listening time and join year carry 1. A matching join month adds 1 only when the years agree. A different city in the same country earns partial credit because the card says "close to".
 
-| Clue                | Weight | Notes                                                                                                         |
-| ------------------- | ------ | ------------------------------------------------------------------------------------------------------------- |
-| City                | 3      | The card says "located close to", so a different city in the same country earns 1 of the 3 instead of nothing |
-| Country             | 2      | Both sides pick from the same list, so this is an exact comparison                                            |
-| Age                 | 2      | A year either way still counts, since a birthday may have passed                                              |
-| Star sign           | 1      |                                                                                                               |
-| Listening time      | 1      |                                                                                                               |
-| Join year           | 1      |                                                                                                               |
-| Join month          | 1      | Only counts when it agrees and the years agree; few people remember it, so a mismatch is ignored              |
-| How we're connected | 4      | Counted once, and only when both listeners' texts say the same thing                                          |
+A possible Audio Twin requires:
 
-Twins are shown the same "How we're connected" screen, so two that read alike are strong evidence. The texts are compared on their distinctive words (artists, genre, song, play count), ignoring the wording every card shares, and loosely enough to survive a misread letter.
+- Both people have entered their own countries, and the countries differ.
+- Neither person's known country contradicts the other's country clue.
+- At least three distinct clue categories agree, with at least three agreeing in one direction.
+- At least 80% of the compared clue weight agrees.
 
-The song from the twin's library cannot be checked automatically, because nobody is asked for their own listening history. It is shown to a possible twin instead: "Their Wrapped says their twin has played _X_ 25 times. Sound like you?"
+Age and star sign count at most once each toward the three-clue requirement, even when they agree in both directions. Similar connection-card wording is shown as supporting context only; it cannot increase the score or qualify a twin. Spotify does not document identical cards or reciprocal matches as guarantees. Scores describe agreement in self-reported clues, not identity probabilities or confirmation by Spotify.
 
-Someone is shown as a **possible twin** when at least three clues agree and at least 80% of the compared weight agrees. Two matching facts and one flat contradiction is not a twin.
+Search reads all candidates in Firestore pages of 250, including older profiles and cards missing age or star sign. There is no silent candidate or result cutoff. The interface shows more results on demand. This deliberately prioritizes recall: database reads and server comparison work are linear in the community size. Before significant growth, move candidate retrieval to a dedicated search index with measured recall and load tests; do not restore a demographic-only filter or a hard result cap.
 
-**Who gets compared.** Reading every listener on every search would use up a database's daily allowance quickly, so each listener is filed under their own star sign and age, and under their twin's. A search reads only the listeners filed where it could match: those whose own star sign and age (a year either way) fit the searcher's twin, and those whose twin's fit the searcher. Star sign and age are the two answers everyone must give and every Audio Twin card shows. The consequence is that two listeners are only ever compared if at least one of them entered their twin's star sign and age correctly, which is why the form says those two matter most.
+## Connecting
 
-These are estimates from self-reported answers. They are not probabilities, identity verification, or access to Spotify's own matching.
+A possible twin can request to exchange email addresses. Both people must first verify their saved email by opening a private link; opening that link does not itself consent to sharing. One person requests, the other accepts, and only then does each see the other's email. A request generates a private connection notice, and the open page checks for updates once a minute. Either person can decline, withdraw or revoke; changing an email resets verification and sharing consent. Revocation cannot erase an address already seen. Deleting a profile also removes its choices from other profiles.
 
-## Email alerts
+## Email delivery and recovery
 
-When a listener saves their answers, anyone they now count as a twin who left an email and has not been told yet is queued, and the queue is sent straight after the response. Each listener gets one alert per address they register; pressing "Notify me" again asks for another. A single address is sent at most two alerts a day however many times it is entered, and at most three "Been here before?" links an hour.
+Match alerts, connection notices and requested return links use a durable outbox stored with the listener. The server attempts delivery after requests. Claims have a two-minute lease; if a function dies, another worker can recover the job. The alert becomes sent only after SMTP accepts it. Transient failures back off, permanent recipient refusals become failed, and address rate limits defer work instead of losing it. Matches and connection requests are checked again before delivery so removed or changed candidates do not trigger stale alerts.
 
-Each alert contains a private link (`/t/<token>`, valid for 30 days) that signs the opening browser in as that listener and shows their result, because email is often opened in a different browser from the one that filled in the form.
+SMTP cannot guarantee exactly-once delivery if a process dies after the provider accepts a message but before the database acknowledgement. Retried jobs use a stable Message-ID to help clients identify duplicates. Provider acceptance also does not prove inbox placement.
 
-If the mail server is unreachable the alert stays queued and is tried again after the next save. If the address itself is refused, the alert is marked as failed and the listener is told so next to the box, where they can correct it.
+The `Retry queued emails` GitHub Actions workflow runs hourly and can be dispatched manually. It authenticates to `/api/cron/alerts` using a short-lived GitHub OIDC token. The server checks GitHub's signature, issuer, expiry, audience, immutable repository and owner IDs, main branch, exact workflow path and allowed event. No production secret has to be copied to GitHub. GitHub schedules can be delayed; the workflow's run history reports failures. An alternate scheduler may use `CRON_SECRET` as a bearer token. Each call is bounded to avoid serverless timeouts; the workflow processes up to four batches.
+
+Alert and connection links work for 30 days; requested return links work for one hour from delivery. New links are bound to the saved email and stop working if it changes. On a new email, verification and previous sharing choices are reset. Email configuration availability is shown honestly in the interface.
 
 ## Data
 
 Everything is in three Firestore collections, which only the server can reach (`firestore.rules` refuses every browser):
 
-- `listeners`: one document per submitted form, holding the listener's own details, what their cards say about their twin, their optional email address and where its alert stands, and the two keys searches use.
+- `listeners`: one document per submitted form, holding the listener's own details, what their cards say about their twin, their optional email address and where its alert stands, verification and contact choices, a durable email outbox, and legacy search keys.
 - `sessions`: one document per browser cookie or emailed link, named by the SHA-256 hash of its token, so a copy of the database cannot be used to sign in as anyone.
 - `rateLimits`: request counters, named by a hash of what they count.
 
 How it is handled:
 
 - The cookie is HttpOnly and SameSite=Lax; production cookies require HTTPS.
-- Email addresses are returned only to the listener they belong to, are never included in another listener's results, and are never written to logs.
+- Email addresses are returned to their owner, and to a verified possible twin only after both explicitly consent. They are never written to logs.
 - Other listeners see a match's name, city and country. The Spotify link, and the song and "How we're connected" text from a listener's twin cards, are included only for possible twins.
 - "Remove me from the search" deletes the listener's document and every session and link that opened it, immediately and on every device.
 - A listener who left no email can come back only from the browser they used (its cookie lasts a year). Without either there is no way to tell which answers are theirs; the operator can delete the document in the Firebase console.
@@ -192,15 +188,17 @@ How it is handled:
 
 Mutations enforce same-origin access and request limits. The session cookie identifies the listener; none of these routes needs a login.
 
-| Method | Endpoint       | Purpose                                                              |
-| ------ | -------------- | -------------------------------------------------------------------- |
-| GET    | `/api/profile` | This browser's saved answers and current result, or nulls            |
-| PUT    | `/api/profile` | Save answers (creating the listener on first use) and run the search |
-| DELETE | `/api/profile` | Delete this listener's answers, email and sessions                   |
-| PUT    | `/api/alert`   | Save the address to email when a twin joins, and ask for an alert    |
-| DELETE | `/api/alert`   | Remove that address                                                  |
-| POST   | `/api/link`    | Email a link back to the answers saved under an address              |
-| GET    | `/t/:token`    | A link from an email: sign this browser in, then show result or form |
+| Method | Endpoint           | Purpose                                                              |
+| ------ | ------------------ | -------------------------------------------------------------------- |
+| GET    | `/api/profile`     | This browser's saved answers and current result, or nulls            |
+| PUT    | `/api/profile`     | Save answers (creating the listener on first use) and run the search |
+| DELETE | `/api/profile`     | Delete this listener's answers, email and sessions                   |
+| PUT    | `/api/alert`       | Save the address to email when a twin joins, and ask for an alert    |
+| DELETE | `/api/alert`       | Remove that address                                                  |
+| POST   | `/api/contact`     | Verify email, request/accept/decline/revoke a connection             |
+| GET    | `/api/cron/alerts` | Authenticated retry worker for queued messages                       |
+| POST   | `/api/link`        | Email a link back to the answers saved under an address              |
+| GET    | `/t/:token`        | A link from an email: sign this browser in, then show result or form |
 
 Server code is in `src/lib`: `store.ts` (what is kept, and the in-memory version used without Firebase), `firestore.ts` (the Firestore version), `email.ts`, `listeners.ts` (saving, searching, alerts), `matching.ts` and `server.ts` (sessions, links, request limits).
 

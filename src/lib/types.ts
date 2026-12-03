@@ -83,7 +83,7 @@ export interface TwinMatch {
   profile: PublicProfile;
   /** Share of the compared clue weight that agrees, 0 to 100. */
   score: number;
-  /** How many clues agree, counting both directions. */
+  /** Distinct clue categories agreeing; never double-counts reciprocal facts. */
   matched: number;
   cluesCompared: number;
   /** Enough clues agree, with little enough contradicting them, to call this a possible twin. */
@@ -93,6 +93,10 @@ export interface TwinMatch {
   evidence: string[];
   /** Only sent for possible twins. */
   theirCard: TwinCardDetails | null;
+  contact?: {
+    state: "none" | "requested" | "incoming" | "connected" | "closed";
+    email?: string;
+  };
 }
 /**
  * The email a listener left, and where their "your twin joined" message stands.
@@ -109,6 +113,8 @@ export interface TwinSearch {
   /** Other listeners currently in the search. */
   listeners: number;
   alert: TwinAlert | null;
+  emailReady: boolean;
+  emailVerified: boolean;
 }
 
 export const emptyTwinClues: TwinClues = {

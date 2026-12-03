@@ -20,6 +20,7 @@ import {
 } from "@/lib/server";
 import { profileSchema } from "@/lib/validation";
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 /** A first-time visitor has nothing saved; that is an empty answer, not an error. */
 export async function GET(request: Request) {

@@ -226,9 +226,13 @@ export function endSession(response: NextResponse) {
  */
 export async function createLink(listenerId: string, kind: LinkKind) {
   const token = randomBytes(16).toString("hex");
+  const listener = await store().get(listenerId);
+  if (!listener?.email)
+    throw new ApiError(404, "These answers no longer have an email address.");
   await store().putSession(hash(token), {
     listenerId,
     kind,
+    email: listener.email,
     expiresAt: Date.now() + LINK_SECONDS[kind] * 1000,
   });
   return token;
@@ -240,7 +244,13 @@ export function revokeLink(token: string) {
 export async function listenerForLink(token: string) {
   if (!/^[a-f0-9]{32}$/.test(token)) return null;
   const session = await liveSession(token);
-  return session && session.kind !== "device"
-    ? { listenerId: session.listenerId, kind: session.kind }
-    : null;
+  if (!session || session.kind === "device") return null;
+  const listener = await store().get(session.listenerId);
+  if (!listener || (session.email && session.email !== listener.email))
+    return null;
+  return {
+    listenerId: session.listenerId,
+    kind: session.kind,
+    email: session.email,
+  };
 }

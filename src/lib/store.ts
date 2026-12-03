@@ -1,11 +1,9 @@
 import {
   QUEUE_BATCH,
   SAME_EMAIL_CAP,
-  SEARCH_CAP,
   firestoreConfigured,
   firestoreStore,
 } from "./firestore";
-import { keysOf } from "./matching";
 import type { Profile } from "./types";
 
 /**
@@ -13,12 +11,25 @@ import type { Profile } from "./types";
  * message not delivered yet) → sent, or failed if the address refused it.
  */
 export type AlertState = "waiting" | "queued" | "sent" | "failed" | null;
+export type MailKind = "alert" | "contact" | "return";
+export interface MailTask {
+  id: string;
+  state: "queued" | "sending" | "failed";
+  attempts: number;
+  availableAt: number;
+  leaseUntil: number;
+  leaseId: string;
+}
 /** One submitted form, with the private parts that never appear in a match. */
 export interface Listener {
   profile: Profile;
   /** Blank if they left none. */
   email: string;
   alert: AlertState;
+  verifiedEmail?: string;
+  /** Each entry is this listener's consent, never the other person's. */
+  contacts?: Record<string, boolean>;
+  mail?: Partial<Record<MailKind, MailTask>>;
 }
 /**
  * `device` is a browser's cookie. The other two are links sent by email:
@@ -28,6 +39,8 @@ export interface Session {
   listenerId: string;
   kind: "device" | "alert" | "return";
   expiresAt: number;
+  /** Links are invalid after the email address changes. */
+  email?: string;
 }
 export interface SearchKeys {
   self: string[];
@@ -48,7 +61,7 @@ export interface Store {
   ): Promise<Listener | null>;
   /** Deletes the listener and every session and link that opens their answers. */
   remove(id: string): Promise<void>;
-  /** Listeners filed under any of these keys, other than `except`. */
+  /** All candidates, paged internally; keys are retained for legacy compatibility. */
   candidates(keys: SearchKeys, except: string): Promise<Listener[]>;
   count(): Promise<number>;
   byEmail(email: string): Promise<Listener[]>;
@@ -85,16 +98,8 @@ function memoryStore(): Store {
       for (const [hash, session] of sessions)
         if (session.listenerId === id) sessions.delete(hash);
     },
-    async candidates(keys, except) {
-      const filed = (by: "self" | "twin") =>
-        all()
-          .filter((other) => keys[by].includes(keysOf(other.profile)[by]))
-          .slice(0, SEARCH_CAP);
-      return copies(
-        [...new Set([...filed("self"), ...filed("twin")])].filter(
-          (listener) => listener.profile.id !== except,
-        ),
-      );
+    async candidates(_keys, except) {
+      return copies(all().filter((listener) => listener.profile.id !== except));
     },
     async count() {
       return listeners.size;
@@ -109,7 +114,8 @@ function memoryStore(): Store {
     async queued() {
       return copies(
         all()
-          .filter((listener) => listener.alert === "queued")
+          .filter((listener) => mailDueAt(listener) <= Date.now())
+          .sort((a, b) => mailDueAt(a) - mailDueAt(b))
           .slice(0, QUEUE_BATCH),
       );
     },
@@ -134,6 +140,17 @@ function memoryStore(): Store {
       return true;
     },
   };
+}
+
+/** Persisted as a single indexed value in Firestore, including expiring leases. */
+export function mailDueAt(listener: Listener) {
+  const times = Object.values(listener.mail ?? {})
+    .filter((task) => task.state !== "failed")
+    .map((task) =>
+      task.state === "sending" ? task.leaseUntil : task.availableAt,
+    );
+  if (listener.alert === "queued" && !listener.mail?.alert) times.push(0);
+  return times.length ? Math.min(...times) : Number.MAX_SAFE_INTEGER;
 }
 
 type StoreGlobal = typeof globalThis & { twinStore?: Store };

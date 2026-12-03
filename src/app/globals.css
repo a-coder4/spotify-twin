@@ -1183,3 +1183,29 @@ input[type="number"] {
     transform: none;
   }
 }
+.connect-controls {
+  display: grid;
+  gap: 14px;
+  margin-block: 24px;
+  padding-block-start: 22px;
+  border-block-start: 1px solid var(--lav-lo);
+  min-width: 0;
+}
+.connect-controls p {
+  margin: 0;
+}
+.connect-controls .button {
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+}
+.connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.contact-address {
+  overflow-wrap: anywhere;
+  color: var(--lav-hi);
+  text-underline-offset: 4px;
+}

@@ -158,6 +158,126 @@ test("the old account pages are gone", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("two listeners verify, request, accept and revoke email sharing", async ({
+  page,
+  browser,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const suffix = `${testInfo.project.name}-${Date.now()}`;
+  const emailA = `connect-a-${suffix}@example.com`,
+    emailB = `connect-b-${suffix}@example.com`;
+  const contextB = await browser.newContext({
+    viewport: page.viewportSize()!,
+    reducedMotion: "reduce",
+  });
+  const pageB = await contextB.newPage();
+  const detailsA = {
+    country: "Canada",
+    city: "Toronto",
+    age: 29,
+    starSign: "Gemini",
+  };
+  const detailsB = {
+    country: "Portugal",
+    city: "Lisbon",
+    age: 31,
+    starSign: "Libra",
+  };
+  const save = async (
+    request: APIRequestContext,
+    name: string,
+    own: typeof detailsA,
+    twin: typeof detailsA,
+    email: string,
+  ) => {
+    const response = await request.put(`${baseURL}/api/profile`, {
+      headers: { Origin: baseURL },
+      data: {
+        ...emptyProfile,
+        ...own,
+        name,
+        email,
+        twinClues: { ...emptyProfile.twinClues, ...twin },
+        consent: true,
+      },
+    });
+    expect(response.ok()).toBe(true);
+  };
+  try {
+    await save(page.request, "Listener A", detailsA, detailsB, emailA);
+    await save(pageB.request, "Listener B", detailsB, detailsA, emailB);
+    for (const [current, email] of [
+      [page, emailA],
+      [pageB, emailB],
+    ] as const) {
+      await current.goto(baseURL);
+      await current.getByRole("button", { name: "Verify my email" }).click();
+      await expect(
+        current.locator(".connect-controls").getByRole("status"),
+      ).toContainText("Open the link in your inbox");
+      await expect
+        .poll(
+          () =>
+            inbox
+              .to(email)
+              .filter((message) => message.subject.includes("link back"))
+              .length,
+        )
+        .toBe(1);
+      const mail = inbox
+        .to(email)
+        .find((message) => message.subject.includes("link back"))!;
+      await current.goto(linkIn(mail).url);
+      await expect(
+        current.getByRole("button", { name: "Ask to share emails" }),
+      ).toBeVisible();
+    }
+    await page.getByRole("button", { name: "Ask to share emails" }).click();
+    await expect(
+      page.getByText("Request saved. Waiting for them to agree."),
+    ).toBeVisible();
+    expect(await page.locator(".connect-controls").innerText()).not.toContain(
+      emailB,
+    );
+    await pageB
+      .getByRole("button", { name: "Check again", exact: true })
+      .click();
+    await expect(pageB.getByText("They want to connect.")).toBeVisible();
+    await pageB.getByRole("button", { name: "Accept & share emails" }).click();
+    await expect(pageB.getByRole("link", { name: emailA })).toHaveAttribute(
+      "href",
+      `mailto:${emailA}`,
+    );
+    await page
+      .getByRole("button", { name: "Check again", exact: true })
+      .click();
+    await expect(page.getByRole("link", { name: emailB })).toBeVisible();
+    await page
+      .locator(".connect-controls")
+      .screenshot({
+        path: path.join(reviewDir, `${testInfo.project.name}-connected.png`),
+        animations: "disabled",
+      });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+      ),
+    ).toBe(true);
+    await page.getByRole("button", { name: "Revoke email sharing" }).click();
+    await expect(page.locator(".connect-controls")).toContainText(
+      "This connection is closed.",
+    );
+    await pageB
+      .getByRole("button", { name: "Check again", exact: true })
+      .click();
+    await expect(pageB.getByRole("link", { name: emailA })).toHaveCount(0);
+  } finally {
+    await removeListener(page.request);
+    await removeListener(pageB.request);
+    await contextB.close();
+  }
+});
+
 // Stand-ins for the three screens Wrapped shows about an Audio Twin, laid out
 // like the real ones: light type on black, the twin's details in two columns.
 const card = (body: string) =>
@@ -316,9 +436,7 @@ test("screenshots fill every twin box; then search, ask for an email, meet a twi
     await expect(
       page.getByRole("heading", { name: "Not here yet" }),
     ).toBeVisible();
-    await expect(
-      page.getByText(/No one in the search matches your twin’s description/),
-    ).toBeVisible();
+    await expect(page.getByText(/No strong clue match yet/)).toBeVisible();
     // Saved, so this browser no longer needs the way back in.
     await expect(page.locator(".door")).toHaveCount(0);
     const alertEmail = box("Email for your alert");
@@ -332,7 +450,7 @@ test("screenshots fill every twin box; then search, ask for an email, meet a twi
     await expect(
       page.getByRole("heading", { name: "You’re on the list." }),
     ).toBeVisible();
-    await expect(page.getByText(`We’ll email ${address}`)).toBeVisible();
+    await expect(page.getByText(`We’ll try to email ${address}`)).toBeVisible();
     // The same address now sits in the form, where it can be changed.
     await expect(box("Your email")).toHaveValue(address);
     await page.locator("#twin").scrollIntoViewIfNeeded();
@@ -394,7 +512,9 @@ test("screenshots fill every twin box; then search, ask for an email, meet a twi
     ).toBeVisible();
     await expect(page.getByText("Possible Audio Twin")).toBeVisible();
     await expect(
-      page.getByText("Your “How we’re connected” cards say the same thing"),
+      page.getByText(
+        "Your connection cards have similar wording (supporting context only)",
+      ),
     ).toBeVisible();
     // What their Wrapped says about their twin, so this listener can tell it is them.
     await expect(page.locator(".proof")).toContainText(
@@ -418,7 +538,7 @@ test("screenshots fill every twin box; then search, ask for an email, meet a twi
       connection,
     });
     expect(saved.search.twins[0].score).toBe(100);
-    expect(saved.search.twins[0].matched).toBe(15);
+    expect(saved.search.twins[0].matched).toBe(7);
     expect(saved.search.twins[0].sameConnection).toBe(true);
     await page.locator("#twin").scrollIntoViewIfNeeded();
     await page.screenshot({
