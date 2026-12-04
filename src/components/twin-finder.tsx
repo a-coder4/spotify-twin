@@ -109,6 +109,7 @@ export default function TwinFinder() {
   // Private, so it is kept apart from the answers other listeners are matched on.
   const [email, setEmail] = useState("");
   const [arrival, setArrival] = useState<"" | "back" | "expired">("");
+  const [restoreError, setRestoreError] = useState(false);
   const [gone, setGone] = useState(false);
   const [shots, setShots] = useState<Shot[]>([]);
   const [search, setSearch] = useState<TwinSearch | null>(null);
@@ -153,7 +154,8 @@ export default function TwinFinder() {
       .then((data) => {
         if (!live) return;
         if (!data.profile) {
-          if (arrived === "#expired") setArrival("expired");
+          if (["#expired", "#back", "#twin"].includes(arrived))
+            setArrival("expired");
           return;
         }
         if (!touched.current) {
@@ -165,7 +167,7 @@ export default function TwinFinder() {
         if (arrived === "#back") setArrival("back");
       })
       .catch(() => {
-        /* The form still works; saving will surface any real problem. */
+        if (live) setRestoreError(true);
       });
     return () => {
       live = false;
@@ -384,6 +386,20 @@ export default function TwinFinder() {
   const clues = profile.twinClues;
   return (
     <>
+      {restoreError && (
+        <div className="card door shell" role="alert">
+          <p>
+            We couldn’t load your saved answers. Please reload before entering
+            anything again.
+          </p>
+          <button
+            className="button button-ghost small"
+            onClick={() => window.location.reload()}
+          >
+            Reload my answers
+          </button>
+        </div>
+      )}
       {arrival === "back" && search ? (
         <section
           ref={welcome}
@@ -1329,6 +1345,14 @@ function Leave({
  * inbox, and opening it brings them back with everything filled in.
  */
 function ReturnDoor({ expired }: { expired: boolean }) {
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!expired) return;
+    panel.current?.scrollIntoView({ block: "start" });
+    panel.current
+      ?.querySelector<HTMLElement>("h2")
+      ?.focus({ preventScroll: true });
+  }, [expired]);
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"" | "sending" | "sent">("");
   const [error, setError] = useState("");
@@ -1346,12 +1370,15 @@ function ReturnDoor({ expired }: { expired: boolean }) {
   }
   return (
     <section
+      ref={panel}
       className="card door shell drift"
       style={drift(-4.5, 9)}
       aria-labelledby="door-title"
     >
       <div>
-        <h2 id="door-title">Been here before?</h2>
+        <h2 id="door-title" tabIndex={-1}>
+          {expired ? "This link can’t open your answers." : "Been here before?"}
+        </h2>
         <p>
           {expired &&
             "That link has run out, or those answers have been removed. "}
