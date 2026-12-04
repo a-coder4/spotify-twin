@@ -13,6 +13,17 @@ export async function GET(
 ) {
   const { key } = await context.params;
   const link = await listenerForLink(key);
+  // Deletion links never grant a browser session, even through the login route.
+  if (link?.kind === "remove")
+    return NextResponse.redirect(
+      new URL(`/remove/${key}`, appOrigin(request)),
+      {
+        headers: {
+          "Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer",
+        },
+      },
+    );
   if (link?.email)
     await store().update(link.listenerId, (current) =>
       current && current.email === link.email

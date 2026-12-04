@@ -553,80 +553,67 @@ test("screenshots fill every twin box; then search, ask for an email, meet a twi
 
     // Later, on a device with no memory of them: the email they left gets them
     // back to their answers, where they can change them or leave the search.
-    const later = await browser.newContext({ reducedMotion: "reduce" });
+    const later = await browser.newContext({
+      reducedMotion: "reduce",
+      viewport: page.viewportSize()!,
+    });
     try {
       const fresh = await later.newPage();
-      const field = (label: string) => fresh.getByLabel(label, { exact: true });
       await fresh.goto("/");
       const door = fresh.locator(".door");
-      await expect(field("Display name")).toHaveValue("");
-      // Typing the address shows nothing by itself: the way in goes to its inbox.
-      await field("The email you left").fill(address);
+      await fresh.getByLabel("The email you left").fill(address);
       await door.getByRole("button", { name: "Email me a link" }).click();
       await expect(door.getByRole("status")).toContainText(
         "If that address is in the search, a link is on its way.",
       );
-      await expect(field("Display name")).toHaveValue("");
-      await expect.poll(() => mail(/link back/).length).toBe(1);
-      const { url } = linkIn(mail(/link back/)[0]);
-
+      await expect.poll(() => mail(/Delete myself/).length).toBe(1);
+      const { url } = linkIn(mail(/Delete myself/)[0]);
+      expect(mail(/Delete myself/)[0].body).not.toContain("Open my answers");
       await fresh.goto(url);
       await expect(
-        door.getByRole("heading", { name: "Welcome back." }),
+        fresh.getByRole("heading", {
+          name: "Delete yourself from the search?",
+        }),
       ).toBeVisible();
-      await expect(fresh).toHaveURL(/\/$/);
-      // Everything they entered is back in its box.
-      await expect(field("Display name")).toHaveValue(mine);
-      await expect(field("Your age")).toHaveValue("27");
-      await expect(field("Your star sign")).toHaveValue("Virgo");
-      await expect(field("Twin’s city")).toHaveValue("Toronto");
-      await expect(field("Song title")).toHaveValue("Good Days (Live)");
-      await expect(field("What that screen says")).toHaveValue(connection);
-      await expect(field("Your email")).toHaveValue(address);
-      await expect(
-        fresh.getByRole("button", { name: "Update and search again" }),
-      ).toBeVisible();
+      // Opening and cancelling never deletes or grants a session.
+      expect(
+        (await (await fresh.request.get("/api/profile")).json()).profile,
+      ).toBeNull();
+      expect(
+        (await (await page.request.get("/api/profile")).json()).profile.name,
+      ).toBe(mine);
+      await fresh
+        .getByRole("button", { name: "Keep me in the search" })
+        .click();
+      await expect(fresh.getByRole("status")).toContainText(
+        "Nothing was deleted",
+      );
+      expect(
+        (await (await page.request.get("/api/profile")).json()).profile.name,
+      ).toBe(mine);
+      await fresh.goto(url);
       await fresh.screenshot({
-        path: path.join(reviewDir, `${testInfo.project.name}-back.png`),
+        path: path.join(reviewDir, `${testInfo.project.name}-remove.png`),
         animations: "disabled",
       });
-
-      // They can change an answer...
-      await field("Your city").fill("Manchester");
-      await fresh
-        .getByRole("button", { name: "Update and search again" })
-        .click();
-      await expect(
-        fresh.getByRole("heading", { name: "Mystery listener", exact: true }),
-      ).toBeVisible();
       expect(
-        (await (await fresh.request.get("/api/profile")).json()).profile.city,
-      ).toBe("Manchester");
-
-      // ...or open the link again and take themselves out of the search.
-      await fresh.goto(url);
-      await door
-        .getByRole("button", { name: "Remove me from the search" })
-        .click();
+        await fresh.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth + 1,
+        ),
+      ).toBe(true);
+      await fresh.getByRole("button", { name: "Yes, delete me" }).click();
+      await expect(fresh.getByRole("status")).toContainText(
+        "have been deleted",
+      );
+      expect(
+        (await (await page.request.get("/api/profile")).json()).profile,
+      ).toBeNull();
+      await fresh.reload();
       await expect(
-        door.getByText("Delete your answers and email"),
+        fresh.getByRole("heading", {
+          name: "This link is no longer available.",
+        }),
       ).toBeVisible();
-      await door
-        .getByRole("button", { name: "Yes, remove me", exact: true })
-        .click();
-      await expect(
-        fresh.getByText(/You’re out of the search/),
-      ).toBeInViewport();
-      await expect(field("Display name")).toHaveValue("");
-      await expect(field("Twin’s city")).toHaveValue("");
-      await expect(field("Your email")).toHaveValue("");
-      expect(await (await fresh.request.get("/api/profile")).json()).toEqual({
-        profile: null,
-        search: null,
-      });
-      // The link died with the answers it opened.
-      await fresh.goto(url);
-      await expect(door).toContainText("That link has run out");
     } finally {
       await later.close();
     }

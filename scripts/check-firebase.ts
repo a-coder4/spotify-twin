@@ -111,7 +111,12 @@ async function main() {
         (await store.hit(limit, 2, 60)) &&
         !(await store.hit(limit, 2, 60)),
     );
-    await store.remove(a.profile.id);
+    expect(
+      "refuse deletion after the saved email changes",
+      !(await store.remove(a.profile.id, "wrong@example.invalid")) &&
+        !!(await store.get(a.profile.id)),
+    );
+    await store.remove(a.profile.id, a.email);
     expect(
       "delete a listener and their sessions",
       (await store.get(a.profile.id)) === null &&

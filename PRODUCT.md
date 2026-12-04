@@ -41,3 +41,7 @@ Real listeners and explained matches. Screenshots stay on the device. Review wha
 ## Reliability and contact update
 
 The user requested fixes to the end-to-end audit: conservative distinct-clue matching, complete candidate retrieval, mutual email contact requests, and durable independent notification retries. Email stays private until both verified listeners explicitly consent. The original Spotify-only contact restriction is superseded by this authorized contact flow. All candidate results remain suggestions.
+
+## Email deletion update
+
+Requested by the user: replace the public recovery email button with Delete myself from the search. The email opens a minimal confirmation screen because email clients do not reliably run confirmation dialogs. Confirmation removes the Firestore profile, pending notifications and access links without the main website form. These tokens cannot sign in. Contact email verification remains separate.

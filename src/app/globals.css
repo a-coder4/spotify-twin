@@ -1209,3 +1209,10 @@ input[type="number"] {
   color: var(--lav-hi);
   text-underline-offset: 4px;
 }
+.removal-shell {
+  max-width: 700px;
+  min-height: 100svh;
+  display: grid;
+  align-content: center;
+  padding-block: 48px;
+}

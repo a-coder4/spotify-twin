@@ -409,7 +409,7 @@ test("an outage keeps the alert queued for later, and a refused address is marke
   });
 });
 
-test("been here before: an address gets a link back to its answers, and nothing is given away", async () => {
+test("email removal requests issue scoped links without revealing or deleting answers", async () => {
   const ask = (email: unknown) =>
     back.POST(request("api/link", "POST", { email }));
   assert.equal((await ask("alice")).status, 400);
@@ -423,14 +423,16 @@ test("been here before: an address gets a link back to its answers, and nothing 
   assert.equal(box.to("stranger@example.com").length, 0);
 
   const [, message] = box.to("alice@example.com");
-  assert.equal(message.subject, "Your link back to spotifindmytwin");
+  assert.equal(message.subject, "Delete myself from the search");
   returnKey = linkIn(message).key;
   const opened = await open(returnKey);
-  assert.equal(opened.headers.get("location"), "http://localhost/#back");
-  // A new browser, signed in by the link, sees the saved answers.
-  const fresh = await mine(cookie(opened));
-  assert.equal(fresh.profile.id, aliceId);
-  assert.equal(fresh.profile.twinClues.city, "Lisbon");
+  assert.equal(
+    opened.headers.get("location"),
+    `http://localhost/remove/${returnKey}`,
+  );
+  assert.equal(opened.headers.get("set-cookie"), null);
+  assert.ok(await data.store().get(aliceId));
+  assert.equal((await server.listenerForLink(returnKey))?.kind, "remove");
   // The link token itself is not a session cookie.
   assert.deepEqual(await mine(`twin_session=${returnKey}`), {
     profile: null,
@@ -463,18 +465,21 @@ test("one address on two sets of answers gets a link to each", async () => {
   await back.POST(request("api/link", "POST", { email: "shared@example.com" }));
   const messages = box
     .to("shared@example.com")
-    .filter((message) => message.subject.includes("link back"));
+    .filter((message) => message.subject.includes("Delete myself"));
   const keys = [
     ...messages
       .map((message) => message.body)
       .join("\n")
-      .matchAll(/\/t\/([a-f0-9]{32})/g),
+      .matchAll(/\/remove\/([a-f0-9]{32})/g),
   ].map((found) => found[1]);
   assert.equal(new Set(keys).size, 2);
   const opened = await Promise.all(
-    [...new Set(keys)].map(async (key) => mine(cookie(await open(key)))),
+    [...new Set(keys)].map(async (key) => {
+      const link = await server.listenerForLink(key);
+      return data.store().get(link!.listenerId);
+    }),
   );
-  assert.deepEqual(opened.map((body) => body.profile.name).sort(), [
+  assert.deepEqual(opened.map((body) => body!.profile.name).sort(), [
     "Bob",
     "Erin",
   ]);

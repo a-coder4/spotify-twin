@@ -6,6 +6,7 @@ import {
   sendEmail,
   twinAlertEmail,
   contactEmail,
+  removalEmail,
   spotifyProfileLink,
 } from "./email";
 import { keysToSearch, matchProfiles } from "./matching";
@@ -51,8 +52,8 @@ export async function saveListener(
   }));
   return saved!;
 }
-export async function removeListener(id: string) {
-  await store().remove(id);
+export async function removeListener(id: string, expectedEmail?: string) {
+  if (!(await store().remove(id, expectedEmail))) return false;
   const others = await store().candidates({ self: [], twin: [] }, id);
   await Promise.all(
     others
@@ -66,6 +67,7 @@ export async function removeListener(id: string) {
         }),
       ),
   );
+  return true;
 }
 export function setEmail(id: string, email: string) {
   return store().update(id, (current) => {
@@ -168,7 +170,10 @@ export async function searchAndQueue(source: Listener) {
   return search;
 }
 /** Verification and login share the same private, email-bound link. */
-export async function sendReturnLinks(email: string) {
+export async function sendReturnLinks(
+  email: string,
+  kind: "return" | "remove" = "return",
+) {
   if (!emailReady() || !linkOrigin()) return;
   if (!(await allow(`return:${email}`, 3, 3600))) return;
   const found = await store().byEmail(email);
@@ -176,9 +181,9 @@ export async function sendReturnLinks(email: string) {
     found.map(({ profile }) =>
       store().update(profile.id, (current) => {
         if (!current || current.email !== email) return null;
-        if (current.mail?.return && current.mail.return.state !== "failed")
+        if (current.mail?.[kind] && current.mail[kind].state !== "failed")
           return null;
-        return { ...current, mail: { ...current.mail, return: task() } };
+        return { ...current, mail: { ...current.mail, [kind]: task() } };
       }),
     ),
   );
@@ -254,7 +259,7 @@ export async function deliverAlerts() {
   const deadline = Date.now() + 45_000;
   for (const queued of await store().queued()) {
     if (Date.now() > deadline) break;
-    for (const kind of ["return", "contact", "alert"] as MailKind[]) {
+    for (const kind of ["remove", "return", "contact", "alert"] as MailKind[]) {
       if (Date.now() > deadline) break;
       const leaseId = randomUUID();
       const claimed = await store().update(queued.profile.id, (current) => {
@@ -296,12 +301,13 @@ export async function deliverAlerts() {
           latest.mail?.[kind]?.leaseId !== leaseId
         )
           continue;
-        const matches = kind === "return" ? null : await searchTwins(latest);
+        const requestedLink = kind === "return" || kind === "remove";
+        const matches = requestedLink ? null : await searchTwins(latest);
         const linkedTwin = matches?.twins.find((match) =>
           spotifyProfileLink(match.profile.spotifyUrl),
         );
         const relevant =
-          kind === "return" ||
+          requestedLink ||
           (kind === "alert"
             ? !!linkedTwin
             : matches?.twins.some((match) =>
@@ -309,7 +315,7 @@ export async function deliverAlerts() {
               ));
         if (!relevant) outcome = "cancelled";
         else if (
-          kind !== "return" &&
+          !requestedLink &&
           !(await allow(`${kind}:${claimed.email}`, 2, 86_400))
         )
           outcome = "limited";
@@ -317,17 +323,23 @@ export async function deliverAlerts() {
           if (kind !== "alert")
             token = await createLink(
               claimed.profile.id,
-              kind === "return" ? "return" : "alert",
+              kind === "remove"
+                ? "remove"
+                : kind === "return"
+                  ? "return"
+                  : "alert",
             );
-          const url = `${origin}/t/${token}`;
+          const url = `${origin}/${kind === "remove" ? "remove" : "t"}/${token}`;
           const message =
             kind === "alert"
               ? twinAlertEmail(claimed.email, linkedTwin!.profile)
-              : kind === "contact"
-                ? contactEmail(claimed.email, url)
-                : returnEmail(claimed.email, [
-                    { url, saved: claimed.profile.updatedAt },
-                  ]);
+              : kind === "remove"
+                ? removalEmail(claimed.email, url)
+                : kind === "contact"
+                  ? contactEmail(claimed.email, url)
+                  : returnEmail(claimed.email, [
+                      { url, saved: claimed.profile.updatedAt },
+                    ]);
           outcome = await sendEmail({
             ...message,
             messageId: `<${job.id}@${new URL(origin).hostname}>`,

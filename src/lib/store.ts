@@ -11,7 +11,7 @@ import type { Profile } from "./types";
  * message not delivered yet) → sent, or failed if the address refused it.
  */
 export type AlertState = "waiting" | "queued" | "sent" | "failed" | null;
-export type MailKind = "alert" | "contact" | "return";
+export type MailKind = "alert" | "contact" | "return" | "remove";
 export interface MailTask {
   id: string;
   state: "queued" | "sending" | "failed";
@@ -32,12 +32,12 @@ export interface Listener {
   mail?: Partial<Record<MailKind, MailTask>>;
 }
 /**
- * `device` is a browser's cookie. The other two are links sent by email:
- * `alert` opens the result, `return` opens the saved answers.
+ * `device` is a browser cookie. `alert`/`return` grant access after an emailed
+ * verification or connection link. `remove` authorizes confirmed deletion only.
  */
 export interface Session {
   listenerId: string;
-  kind: "device" | "alert" | "return";
+  kind: "device" | "alert" | "return" | "remove";
   expiresAt: number;
   /** Links are invalid after the email address changes. */
   email?: string;
@@ -60,7 +60,7 @@ export interface Store {
     change: (current: Listener | null) => Listener | null,
   ): Promise<Listener | null>;
   /** Deletes the listener and every session and link that opens their answers. */
-  remove(id: string): Promise<void>;
+  remove(id: string, expectedEmail?: string): Promise<boolean>;
   /** All candidates, paged internally; keys are retained for legacy compatibility. */
   candidates(keys: SearchKeys, except: string): Promise<Listener[]>;
   count(): Promise<number>;
@@ -93,10 +93,16 @@ function memoryStore(): Store {
       if (next) listeners.set(id, structuredClone(next));
       return next;
     },
-    async remove(id) {
+    async remove(id, expectedEmail) {
+      if (
+        expectedEmail !== undefined &&
+        listeners.get(id)?.email !== expectedEmail
+      )
+        return false;
       listeners.delete(id);
       for (const [hash, session] of sessions)
         if (session.listenerId === id) sessions.delete(hash);
+      return true;
     },
     async candidates(_keys, except) {
       return copies(all().filter((listener) => listener.profile.id !== except));

@@ -127,11 +127,11 @@ Pressing **Find my twin** saves the answers and shows the result underneath:
 
 A random, HttpOnly cookie ties the browser to its answers, so returning visitors see their form and current result again, and can edit or remove them. An empty community produces an honest empty state: there are no seeded people or fabricated scores.
 
-### Coming back from somewhere else
+### Deleting from an email
 
-A browser with nothing saved shows a **"Been here before?"** card above the form. The visitor enters the email they left, and the site emails that address a link that works for one hour. Opening it signs that browser in and loads their answers into the boxes, under a "Welcome back" card with **Remove me from the search** on it. They can change anything and press "Update and search again", or remove themselves.
+A fresh browser offers **Been here before?**: entering the saved email requests a **Delete myself from the search** email. The button opens a small standalone confirmation screen. Confirming deletes the listener, pending notifications, sessions and access links directly from Firestore. Cancelling or merely opening the link changes nothing; there is no main-form detour. Most email apps cannot run confirmation scripts inside an email, so this final confirmation is in the browser.
 
-Typing an address never shows, changes or deletes anything by itself, because knowing someone's email is not proof of being them. The page gives the same reply whether or not the address is in the search, and takes the same time to give it, so it cannot be used to check who has joined. An address on several sets of answers (up to three) gets a separate message for each.
+Deletion tokens expire after one hour, are bound to the current email address and cannot sign anyone in. The server requires an explicit same-origin POST with confirmation. GET requests, including mail scanners and link previews, never delete anything. Changing the saved email invalidates old deletion links. Only hashes of tokens are stored. The endpoint gives the same response for registered and unknown addresses. Contact verification continues to use its own sign-in links.
 
 ### Screenshots
 
@@ -164,7 +164,7 @@ SMTP cannot guarantee exactly-once delivery if a process dies after the provider
 
 The `Retry queued emails` GitHub Actions workflow runs hourly and can be dispatched manually. It authenticates to `/api/cron/alerts` using a short-lived GitHub OIDC token. The server checks GitHub's signature, issuer, expiry, audience, immutable repository and owner IDs, main branch, exact workflow path and allowed event. No production secret has to be copied to GitHub. GitHub schedules can be delayed; the workflow's run history reports failures. An alternate scheduler may use `CRON_SECRET` as a bearer token. Each call is bounded to avoid serverless timeouts; the workflow processes up to four batches.
 
-Match alerts contain only the strongest eligible candidate's direct Spotify profile link, never a site sign-in link. They wait until a candidate supplies a valid Spotify profile URL. Connection links work for 30 days; requested return links work for one hour from delivery. New links are bound to the saved email and stop working if it changes. On a new email, verification and previous sharing choices are reset. Email configuration availability is shown honestly in the interface.
+Match alerts contain only the strongest eligible candidate's direct Spotify profile link, never a site sign-in link. They wait until a candidate supplies a valid Spotify profile URL. Connection links work for 30 days; requested deletion and verification links work for one hour from delivery. New links are bound to the saved email and stop working if it changes. On a new email, verification and previous sharing choices are reset. Email configuration availability is shown honestly in the interface.
 
 ## Data
 
@@ -197,7 +197,7 @@ Mutations enforce same-origin access and request limits. The session cookie iden
 | DELETE | `/api/alert`       | Remove that address                                                  |
 | POST   | `/api/contact`     | Verify email, request/accept/decline/revoke a connection             |
 | GET    | `/api/cron/alerts` | Authenticated retry worker for queued messages                       |
-| POST   | `/api/link`        | Email a link back to the answers saved under an address              |
+| POST   | `/api/link`        | Email a deletion-only confirmation link                              |
 | GET    | `/t/:token`        | A link from an email: sign this browser in, then show result or form |
 
 Server code is in `src/lib`: `store.ts` (what is kept, and the in-memory version used without Firebase), `firestore.ts` (the Firestore version), `email.ts`, `listeners.ts` (saving, searching, alerts), `matching.ts` and `server.ts` (sessions, links, request limits).
@@ -207,3 +207,5 @@ Server code is in `src/lib`: `store.ts` (what is kept, and the in-memory version
 Source repository: [a-coder4/spotify-twin](https://github.com/a-coder4/spotify-twin).
 
 The look follows [Spotify's 2026 Wrapped experience](https://newsroom.spotify.com/2026-12-02/2026-wrapped-user-experience/): a dark, grainy page, periwinkle type, and thermal-map blobs. The backdrop is a small WebGL shader (`src/components/heat-field.tsx`) that flows slowly and shifts its highlights; cards and labels bob gently on top of it. Both hold still for visitors who prefer reduced motion, and the backdrop falls back to a static gradient without WebGL. See `DESIGN.md` for the system. Fonts are Geist and Archivo, self-hosted with their licenses in `src/app/fonts/`.
+
+The deletion confirmation is `/remove/:token`; `POST /api/remove` validates its purpose, expiry, email binding and explicit confirmation before deleting.

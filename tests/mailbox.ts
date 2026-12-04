@@ -85,7 +85,9 @@ export async function mailbox(port = 0) {
 }
 /** The sign-in link in a message, as `{ url, key }`. */
 export function linkIn(message: Mail) {
-  const found = message.body.match(/https?:\/\/[^\s"<]+\/t\/([a-f0-9]{32})/);
+  const found = message.body.match(
+    /https?:\/\/[^\s"<]+\/(?:t|remove)\/([a-f0-9]{32})/,
+  );
   if (!found) throw new Error("That message has no link in it.");
   return { url: found[0], key: found[1] };
 }

@@ -1383,8 +1383,8 @@ function ReturnDoor({ expired }: { expired: boolean }) {
         <p>
           {expired &&
             "That link has run out, or those answers have been removed. "}
-          Enter the email you left and we’ll send a link that opens your
-          answers, so you can change them or remove yourself from the search.
+          Want to leave the search? Enter the email you saved and we’ll send a
+          deletion link. You’ll confirm before anything is removed.
         </p>
       </div>
       {state === "sent" ? (

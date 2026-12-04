@@ -249,6 +249,71 @@ test("changing email invalidates old links and all previous sharing consents", a
   );
   await clear();
 });
+
+test("deletion links require explicit same-origin confirmation and cannot sign in", async () => {
+  await clear();
+  const [a, b] = pair();
+  await saved(a, "remove-test@example.com");
+  await saved(b);
+  const cookie = await device(a.id);
+  const key = await server.createLink(a.id, "remove");
+  const normal = await server.createLink(a.id, "return");
+  const remove = await import("../src/app/api/remove/route");
+  const submit = (
+    token: string,
+    confirmed: boolean,
+    origin = "http://localhost",
+  ) =>
+    remove.POST(
+      new Request("http://localhost/api/remove", {
+        method: "POST",
+        headers: { origin, "content-type": "application/json" },
+        body: JSON.stringify({ token, confirmed }),
+      }),
+    );
+  assert.equal((await open(key)).headers.get("set-cookie"), null);
+  assert.ok(await data.store().get(a.id));
+  assert.equal((await submit(key, false)).status, 400);
+  assert.equal((await submit(key, true, "https://evil.example")).status, 403);
+  assert.equal((await submit(normal, true)).status, 410);
+  assert.ok(await data.store().get(a.id));
+  const expired = await server.createLink(a.id, "remove");
+  const session = (await data.store().session(server.hash(expired)))!;
+  await data
+    .store()
+    .putSession(server.hash(expired), {
+      ...session,
+      expiresAt: Date.now() - 1,
+    });
+  assert.equal((await submit(expired, true)).status, 410);
+  await data
+    .store()
+    .update(b.id, (current) => ({ ...current!, contacts: { [a.id]: true } }));
+  assert.equal((await submit(key, true)).status, 200);
+  assert.equal(await data.store().get(a.id), null);
+  assert.equal(
+    await data.store().session(server.hash(cookie.split("=")[1])),
+    null,
+  );
+  assert.equal(await server.listenerForLink(normal), null);
+  assert.equal((await data.store().get(b.id))!.contacts?.[a.id], undefined);
+  assert.equal((await submit(key, true)).status, 410);
+  await clear();
+});
+
+test("a stale deletion email cannot delete a profile after its address changes", async () => {
+  const [a] = pair();
+  await saved(a, "old-remove@example.com");
+  const key = await server.createLink(a.id, "remove");
+  await lib.setEmail(a.id, "new-remove@example.com");
+  assert.equal(await server.listenerForLink(key), null);
+  assert.equal(
+    await data.store().remove(a.id, "old-remove@example.com"),
+    false,
+  );
+  assert.ok(await data.store().get(a.id));
+  await clear();
+});
 test("expired worker claims recover independently; concurrent workers send only one message", async () => {
   const [a, b] = pair();
   const email = `lease-${a.id}@example.com`;

@@ -6,7 +6,11 @@ import { store, type Session } from "./store";
 const COOKIE = "twin_session";
 const SESSION_SECONDS = 60 * 60 * 24 * 365;
 /** An alert may sit unread for weeks; a link someone has just asked for should not. */
-const LINK_SECONDS = { alert: 60 * 60 * 24 * 30, return: 60 * 60 };
+const LINK_SECONDS = {
+  alert: 60 * 60 * 24 * 30,
+  return: 60 * 60,
+  remove: 60 * 60,
+};
 type LinkKind = keyof typeof LINK_SECONDS;
 export class ApiError extends Error {
   constructor(

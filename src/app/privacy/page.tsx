@@ -49,12 +49,12 @@ export default function Privacy() {
           <p>
             Leaving an email address is optional. It stays private unless you
             and a possible twin both explicitly agree to share addresses. We use
-            it for a match alert, connection updates, and a link back to your
-            answers when you ask for one. Match alerts link directly to the
-            possible twin’s Spotify profile. Connection updates and return
-            emails contain a private link that opens your answers without a
-            password, so treat it like a key and don’t forward it. You can
-            remove your address at any time.
+            it for a match alert, connection updates, verification and requested
+            deletion links. Match alerts link directly to the possible twin’s
+            Spotify profile. Verification and connection links can open your
+            answers. Deletion links can only remove your profile after
+            confirmation. Keep these private links to yourself. You can remove
+            your address at any time.
           </p>
           <h2>Connecting with a match</h2>
           <p>
@@ -66,13 +66,13 @@ export default function Privacy() {
             already saw. Changing or removing your email revokes your sharing
             choices.
           </p>
-          <h2>Coming back on another device</h2>
+          <h2>Deleting from another device</h2>
           <p>
-            Under “Been here before?”, enter the address you left and we email
-            it a link that works for one hour. Opening it fills the page with
-            what you saved, so you can change it or remove yourself. Typing an
-            address shows nothing on the page, and we don’t say whether it is in
-            the search, so nobody can use it to look you up.
+            Under “Been here before?”, enter the address you left and we email a
+            deletion link that works for one hour. It opens a small confirmation
+            screen. Nothing is deleted until you choose “Yes, delete me”. You do
+            not need to sign in or load the main form. Typing an address shows
+            nothing about whether it is in the search.
           </p>
           <h2>How matches work</h2>
           <p>
@@ -89,7 +89,7 @@ export default function Privacy() {
             “Remove me from the search” deletes your answers and your email
             address straight away, and every browser and emailed link that
             opened them stops working. If you no longer have the browser you
-            used, the link we email you gets you to the same button. Without
+            used, a deletion email lets you confirm removal directly. Without
             either, the site has no way to tell which answers are yours, so
             leave an email if you might want to come back from somewhere else.
           </p>

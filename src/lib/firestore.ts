@@ -155,12 +155,21 @@ export function firestoreStore(prefix = ""): Store {
         return next;
       });
     },
-    async remove(id) {
+    async remove(id, expectedEmail) {
+      const removed = await db.runTransaction(async (transaction) => {
+        const doc = listeners.doc(id);
+        const current = (await transaction.get(doc)).data();
+        if (expectedEmail !== undefined && current?.email !== expectedEmail)
+          return false;
+        transaction.delete(doc);
+        return true;
+      });
+      if (!removed) return false;
       const held = await sessions.where("listenerId", "==", id).get();
       const batch = db.bulkWriter();
       for (const session of held.docs) batch.delete(session.ref);
-      batch.delete(listeners.doc(id));
       await batch.close();
+      return true;
     },
     async candidates(_keys, except) {
       // Full recall matters more than the old age/sign prefilter. A paged scan

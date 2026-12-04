@@ -14,9 +14,9 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 /**
- * "Been here before?": email a link that opens the answers saved under this
+ * "Been here before?": email a deletion-only link for answers saved under this
  * address. Typing an address is not proof of owning it, so nothing is shown,
- * changed or deleted here; only its inbox gets the way in.
+ * changed or deleted here; only its inbox gets the confirmation link.
  */
 export async function POST(request: Request) {
   return endpoint(async () => {
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     await rateLimit(`link:${ip}`, ip === "shared" ? 120 : 6, 3600);
     // The answer is the same, and just as quick, whether or not the address is
     // here: looking it up and sending happen after the response has gone.
-    await later(() => sendReturnLinks(email));
+    await later(() => sendReturnLinks(email, "remove"));
     return json({ ok: true });
   });
 }

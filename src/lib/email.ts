@@ -187,8 +187,25 @@ export function returnEmail(
                 `<a href="${url}" style="color:#5d4bf2;font-weight:700">${label(saved)}</a>`,
             )
             .join("<br>")
-        : button(links[0].url, "Open my answers"),
+        : button(links[0].url, "Verify my email"),
       [care, ignore],
     ),
+  };
+}
+
+export function removalEmail(to: string, link: string): Email {
+  const intro = "You asked to remove your saved profile from spotifindmytwin.";
+  const confirm =
+    "Choose Delete myself from the search, then confirm. Your answers, email, pending notifications and access links will be deleted. Opening this link alone changes nothing.";
+  const care =
+    "This private deletion link works for one hour. Do not forward it. If you did not request it, ignore this email and your profile will stay in the search.";
+  return {
+    to,
+    subject: "Delete myself from the search",
+    text: plain([intro, confirm, link, care]),
+    html: page(intro, button(link, "Delete myself from the search"), [
+      confirm,
+      care,
+    ]),
   };
 }
