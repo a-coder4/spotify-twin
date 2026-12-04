@@ -1037,7 +1037,7 @@ function ContactControls({
       if (data.search) onSearch(data.search);
       if (action === "verify")
         setNotice(
-          "Open the link in your inbox to verify your email, then return here to connect. Check spam too.",
+          "Open the link in your inbox to verify your email, then return here to connect. If you don’t see it, check your spam or junk folder.",
         );
     } catch (problem) {
       setError(message(problem));
@@ -1211,6 +1211,10 @@ function AlertForm({
           We’ll try to email {alert.email} when a possible twin joins. If
           delivery is interrupted, we retry automatically.
         </p>
+        <p className="fine">
+          Check your spam or junk folder too. If our email lands there, mark it
+          as “Not spam” or “Not junk” to help future messages reach your inbox.
+        </p>
         {error && (
           <p className="form-error" role="alert">
             {error}
@@ -1267,7 +1271,7 @@ function AlertForm({
       </button>
       <p className="fine">
         {alert?.state === "sent" &&
-          `We’ve already emailed ${alert.email}. Press “Notify me” for another alert. `}
+          `We’ve already emailed ${alert.email}. Check your spam or junk folder if you don’t see it. Press “Notify me” for another alert. `}
         {alert?.state === "failed" &&
           `We tried ${alert.email}, but it wouldn’t take our email. Check the address. `}
         One match alert, plus any connection updates you request. Your address
@@ -1359,7 +1363,8 @@ function ReturnDoor({ expired }: { expired: boolean }) {
         <p className="form-notice" role="status">
           <Check size={17} />
           If that address is in the search, a link is on its way. It works for
-          an hour, so check your inbox, and your spam folder, now.
+          an hour. Check your inbox and your spam or junk folder. If you find it
+          there, mark it as “Not spam” or “Not junk”.
         </p>
       ) : (
         <form onSubmit={send}>
