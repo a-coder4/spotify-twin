@@ -16,7 +16,7 @@ jobs:
     steps:
       - name: Retry saved deliveries
         env:
-          APP_ORIGIN: https://spotify-twin-sigma.vercel.app
+          APP_ORIGIN: ${{ vars.APP_ORIGIN || 'https://spotifindmytwin.vercel.app' }}
         run: |
           node <<'JS'
           (async () => {
@@ -31,7 +31,10 @@ jobs:
               const response = await fetch(`${origin}/api/cron/alerts`, {
                 headers: { Authorization: `Bearer ${value}` }, signal: AbortSignal.timeout(65000),
               });
-              if (!response.ok) throw new Error(`Retry endpoint failed: ${response.status}`);
+              if (!response.ok) {
+                const deploymentError = response.headers.get('x-vercel-error');
+                throw new Error(`Retry endpoint ${origin} failed: ${response.status}${deploymentError ? ` (${deploymentError})` : ''}`);
+              }
               const result = await response.json();
               console.log(JSON.stringify(result));
               if (!result.sent) break;
