@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { Analytics } from "@vercel/analytics/next";
 import HeatField from "@/components/heat-field";
 import "./globals.css";
 
@@ -47,6 +48,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           Skip to content
         </a>
         <div className="page">{children}</div>
+        <Analytics />
       </body>
     </html>
   );

@@ -4,6 +4,7 @@ import {
   firestoreConfigured,
   firestoreStore,
 } from "./firestore";
+import { indexed } from "./search-index";
 import type { Profile } from "./types";
 
 /**
@@ -42,11 +43,6 @@ export interface Session {
   /** Links are invalid after the email address changes. */
   email?: string;
 }
-export interface SearchKeys {
-  self: string[];
-  twin: string[];
-}
-
 /** Everything the site keeps. Firestore when deployed; this process's memory otherwise. */
 export interface Store {
   get(id: string): Promise<Listener | null>;
@@ -61,9 +57,21 @@ export interface Store {
   ): Promise<Listener | null>;
   /** Deletes the listener and every session and link that opens their answers. */
   remove(id: string, expectedEmail?: string): Promise<boolean>;
-  /** All candidates, paged internally; keys are retained for legacy compatibility. */
-  candidates(keys: SearchKeys, except: string): Promise<Listener[]>;
+  /**
+   * Everyone who could be this listener's possible twin or close fit, looked up
+   * through the search index: never fewer, sometimes a few more. They come
+   * without their outbox (`mail`), so never save one of them back.
+   */
+  candidates(profile: Profile): Promise<Listener[]>;
+  /** The ids of listeners holding a contact choice about `id`. */
+  contactsAbout(id: string): Promise<string[]>;
+  /** How many listeners there are. Firestore may answer from up to a minute ago. */
   count(): Promise<number>;
+  /**
+   * Files up to `limit` listeners saved before the search index existed, and
+   * says how many it did. Until then a search reads them all the old way.
+   */
+  reindex(limit: number): Promise<number>;
   byEmail(email: string): Promise<Listener[]>;
   /** Listeners whose alert is waiting to be delivered. */
   queued(): Promise<Listener[]>;
@@ -72,6 +80,8 @@ export interface Store {
   dropSession(tokenHash: string): Promise<void>;
   /** Counts one attempt against `key`; false once `limit` is used up for the window. */
   hit(key: string, limit: number, seconds: number): Promise<boolean>;
+  /** Gives one attempt back, for something that was counted but never happened. */
+  release(key: string): Promise<void>;
 }
 
 function memoryStore(): Store {
@@ -104,11 +114,26 @@ function memoryStore(): Store {
         if (session.listenerId === id) sessions.delete(hash);
       return true;
     },
-    async candidates(_keys, except) {
-      return copies(all().filter((listener) => listener.profile.id !== except));
+    async candidates(profile) {
+      // The same lookup Firestore does, so tests here exercise the index too.
+      return copies(
+        all().filter(
+          (listener) =>
+            listener.profile.id !== profile.id &&
+            indexed(profile, listener.profile),
+        ),
+      );
+    },
+    async contactsAbout(id) {
+      return all()
+        .filter((listener) => id in (listener.contacts ?? {}))
+        .map((listener) => listener.profile.id);
     },
     async count() {
       return listeners.size;
+    },
+    async reindex() {
+      return 0;
     },
     async byEmail(email) {
       return copies(
@@ -144,6 +169,10 @@ function memoryStore(): Store {
       if (current.count >= limit) return false;
       current.count++;
       return true;
+    },
+    async release(key) {
+      const current = limits.get(key);
+      if (current && current.count > 0) current.count--;
     },
   };
 }

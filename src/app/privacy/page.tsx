@@ -97,7 +97,8 @@ export default function Privacy() {
           <p>
             You must be 18 or older to join the search. This is an independent
             fan project, not affiliated with or endorsed by Spotify. There are
-            no advertising cookies or analytics trackers.
+            no advertising cookies. Page views are counted with Vercel Web
+            Analytics, which sets no cookies and does not identify you.
           </p>
           <Link className="button button-primary" href="/">
             Find my twin

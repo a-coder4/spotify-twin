@@ -9,7 +9,6 @@
 import { randomUUID } from "node:crypto";
 import { loadEnvConfig } from "@next/env";
 import { database, firestoreStore } from "../src/lib/firestore";
-import { keysToSearch } from "../src/lib/matching";
 import type { Listener, Store } from "../src/lib/store";
 import { emptyProfile } from "../src/lib/types";
 
@@ -17,11 +16,8 @@ loadEnvConfig(process.cwd(), true, { info: () => {}, error: console.error });
 
 const PREFIX = "selfcheck-";
 const run = randomUUID().slice(0, 8);
-const person = (
-  name: string,
-  own: { age: number; starSign: string },
-  twin: { age: number; starSign: string },
-): Listener => ({
+type Details = { country: string; age: number; starSign: string };
+const person = (name: string, own: Details, twin: Details): Listener => ({
   profile: {
     ...emptyProfile,
     ...own,
@@ -47,17 +43,19 @@ async function main() {
     );
     return 1;
   }
-  // Scorpio aged 30 and Taurus aged 52, each told about the other.
-  const a = person(
-    "a",
-    { age: 30, starSign: "Scorpio" },
-    { age: 52, starSign: "Taurus" },
+  // A Scorpio aged 30 in Canada and a Taurus aged 52 in Portugal, each told
+  // about the other; a stranger; and a second Taurus stored the way listeners
+  // were before the search index existed.
+  const canada = { country: "Canada", age: 30, starSign: "Scorpio" };
+  const portugal = { country: "Portugal", age: 52, starSign: "Taurus" };
+  const a = person("a", canada, portugal);
+  const b = person("b", portugal, { ...canada, age: 31 });
+  const stranger = person(
+    "c",
+    { country: "Peru", age: 44, starSign: "Leo" },
+    { country: "Japan", age: 19, starSign: "Aries" },
   );
-  const b = person(
-    "b",
-    { age: 52, starSign: "Taurus" },
-    { age: 31, starSign: "Scorpio" },
-  );
+  const older = person("d", portugal, canada);
   let store: Store;
   try {
     store = firestoreStore(PREFIX);
@@ -68,19 +66,54 @@ async function main() {
   }
   const session = `check-${run}-session`;
   const limit = `check-${run}-limit`;
+  const stored = database().collection(`${PREFIX}listeners`);
   console.log("Checking Firestore...");
   try {
-    for (const listener of [a, b])
+    for (const listener of [a, b, stranger])
       await store.update(listener.profile.id, () => listener);
+    await stored.doc(older.profile.id).set({
+      profile: older.profile,
+      selfKey: "taurus|52",
+      twinKey: "scorpio|30",
+      email: older.email,
+      alert: null,
+    });
     expect(
       "save and read back a listener",
       (await store.get(a.profile.id))?.profile.twinClues.starSign === "Taurus",
     );
-    const found = await store.candidates(keysToSearch(a.profile), a.profile.id);
+    const lookUp = async () =>
+      (await store.candidates(a.profile)).map((other) => other.profile.id);
+    let found = await lookUp();
     expect(
-      "find a listener by their twin's star sign and age",
-      found.some((other) => other.profile.id === b.profile.id) &&
-        !found.some((other) => other.profile.id === a.profile.id),
+      "look a twin up through the search index, and nobody else",
+      found.includes(b.profile.id) &&
+        !found.includes(a.profile.id) &&
+        !found.includes(stranger.profile.id),
+    );
+    expect(
+      "still find a listener saved before the search index",
+      found.includes(older.profile.id),
+    );
+    await store.reindex(50);
+    const refiled = (await stored.doc(older.profile.id).get()).data();
+    found = await lookUp();
+    expect(
+      "file that listener in the search index",
+      Array.isArray(refiled?.k) &&
+        refiled.k.length > 0 &&
+        !("selfKey" in refiled) &&
+        found.includes(older.profile.id) &&
+        found.includes(b.profile.id),
+    );
+    await store.update(b.profile.id, (current) => ({
+      ...current!,
+      contacts: { [a.profile.id]: true },
+    }));
+    expect(
+      "find who holds a contact choice about a listener",
+      (await store.contactsAbout(a.profile.id)).join() === b.profile.id &&
+        (await store.contactsAbout(stranger.profile.id)).length === 0,
     );
     expect("count listeners", (await store.count()) >= 2);
     expect(
@@ -110,6 +143,11 @@ async function main() {
       (await store.hit(limit, 2, 60)) &&
         (await store.hit(limit, 2, 60)) &&
         !(await store.hit(limit, 2, 60)),
+    );
+    await store.release(limit);
+    expect(
+      "give back a counted attempt",
+      (await store.hit(limit, 2, 60)) && !(await store.hit(limit, 2, 60)),
     );
     expect(
       "refuse deletion after the saved email changes",
@@ -141,8 +179,9 @@ async function main() {
   } finally {
     // Whatever happened, leave nothing behind.
     await Promise.allSettled([
-      store.remove(a.profile.id),
-      store.remove(b.profile.id),
+      ...[a, b, stranger, older].map((listener) =>
+        store.remove(listener.profile.id),
+      ),
       store.dropSession(session),
       database().collection(`${PREFIX}rateLimits`).doc(limit).delete(),
     ]);

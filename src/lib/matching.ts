@@ -5,7 +5,9 @@ export { normalize };
 const listing = new Intl.ListFormat("en", { type: "conjunction" });
 
 // Both country boxes are chosen from one list; this also keeps older, typed answers comparable.
-const country = (value: string) => findCountry(value) ?? normalize(value);
+export const countryKey = (value: string) =>
+  findCountry(value) ?? normalize(value);
+const country = countryKey;
 
 const fields = [
   ["city", "city", 3],
@@ -56,29 +58,6 @@ function clueComparison(source: Profile, candidate: Profile) {
     else if (key === "city" && sameCountry) earned += 1;
   }
   return { earned, available, compared, matched };
-}
-
-/** Legacy index keys retained for stored-document compatibility, never a search cutoff. */
-const searchKey = (starSign: string, age: number) =>
-  `${normalize(starSign)}|${age}`;
-/** Where a listener is filed. `twin` is blank until they give their twin's age and star sign. */
-export function keysOf(profile: Profile) {
-  const { starSign, age } = profile.twinClues;
-  return {
-    self: profile.age === null ? "" : searchKey(profile.starSign, profile.age),
-    twin: starSign && age !== null ? searchKey(starSign, age) : "",
-  };
-}
-// A year either way, the same allowance the comparison makes.
-const around = (key: string) => {
-  if (!key) return [];
-  const [starSign, age] = key.split("|");
-  return [-1, 0, 1].map((shift) => searchKey(starSign, Number(age) + shift));
-};
-/** Optional index hints. Stores currently page through every listener for full recall. */
-export function keysToSearch(profile: Profile) {
-  const keys = keysOf(profile);
-  return { self: around(keys.twin), twin: around(keys.self) };
 }
 
 // Words every "How we're connected" card shares; what is left is the two
@@ -161,14 +140,16 @@ export function matchProfiles(source: Profile, candidate: Profile): TwinMatch {
     !!a.twinClues.country &&
     !!b.country &&
     country(a.twinClues.country) !== country(b.country);
-  const isTwin =
+  // Everything a twin needs except the overall fit. The search index
+  // (search-index.ts) looks up exactly these listeners, so the two must agree.
+  const closeFit =
     differentCountries &&
     !countryConflict(source, candidate) &&
     !countryConflict(candidate, source) &&
-    matched >= TWIN_MIN_MATCHES &&
     Math.max(forward.matched.length, reverse.matched.length) >=
-      TWIN_MIN_MATCHES &&
-    score >= TWIN_MIN_FIT;
+      TWIN_MIN_MATCHES;
+  const isTwin =
+    closeFit && matched >= TWIN_MIN_MATCHES && score >= TWIN_MIN_FIT;
   const { song, songArtist, songPlays, connection } = candidate.twinClues;
   return {
     profile: publicProfile(candidate, isTwin),
@@ -189,6 +170,7 @@ export function matchProfiles(source: Profile, candidate: Profile): TwinMatch {
       }),
     ).length,
     isTwin,
+    closeFit,
     sameConnection: connected,
     evidence,
     theirCard:

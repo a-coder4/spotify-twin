@@ -1,6 +1,6 @@
 # spotifindmytwin · Wrapped 2026
 
-A one-page site for finding the person behind your 2026 Wrapped Audio Twin card. Visitors drop in the three screens Wrapped showed them about their twin, say a little about themselves, and see whether anyone who has joined fits. If nobody does yet, they can leave an email address and hear when their twin shows up. The same address gets them back to their answers later, from any device, to change them or remove themselves.
+A one-page site for finding the person behind your 2026 Wrapped Audio Twin card. Visitors drop in the three screens Wrapped showed them about their twin, say a little about themselves, and see whether anyone who has joined fits. If nobody does yet, they can leave an email address and hear when their twin shows up. The same address lets them remove themselves later, from any device.
 
 Built with Next.js, React and TypeScript. Answers are stored in Firebase (Cloud Firestore), and the site is ready to host on Vercel. This is an independent project, unaffiliated with Spotify.
 
@@ -55,7 +55,7 @@ Nothing needs creating by hand inside the database: the three collections appear
 
 Optional housekeeping: expired sessions and request counters are ignored by the site but stay in the database until deleted. To have Firestore clear them, add two time-to-live policies in the Google Cloud console under **Firestore → Time-to-live**: collection group `sessions` with field `expiresAt`, and collection group `rateLimits` with field `resetsAt`. `firestore.rules` and `firestore.indexes.json` hold the same rules and policies for anyone who prefers `firebase deploy --only firestore`.
 
-Free-plan limits worth knowing (as published at the time of writing): 50,000 document reads, 20,000 writes and 20,000 deletes a day, and 1 GiB of storage. A first save costs about three writes, and a search reads only the listeners it could match (see "How matching works"), so that is thousands of visitors a day.
+Free-plan limits worth knowing (as published at the time of writing): 50,000 document reads, 20,000 writes and 20,000 deletes a day, and 1 GiB of storage. A first save costs about three writes and under ten reads, plus one read for each listener the search looks up (see "How matching works"), not one for everyone, so that is a few thousand new visitors a day. An open page checks for news now and then, which costs a search each time.
 
 ## Set up email
 
@@ -123,7 +123,7 @@ Pressing **Find my twin** saves the answers and shows the result underneath:
 
 - **A possible twin**, with the clues that line up, their Spotify link if they left one, and what their own Wrapped says about their twin (the song and play count), so the visitor can tell whether that is them.
 - **"Not here yet"**, with a box to leave an email address (or confirmation that the one already given is on the list).
-- Either way, a short list of listeners who fit two or more clues but are not twins.
+- Either way, a short list of close fits: listeners with three clues agreeing and compatible countries who still fall short of a possible twin.
 
 A random, HttpOnly cookie ties the browser to its answers, so returning visitors see their form and current result again, and can edit or remove them. An empty community produces an honest empty state: there are no seeded people or fabricated scores.
 
@@ -150,15 +150,21 @@ A possible Audio Twin requires:
 
 Age and star sign count at most once each toward the three-clue requirement, even when they agree in both directions. Similar connection-card wording is shown as supporting context only; it cannot increase the score or qualify a twin. Spotify does not document identical cards or reciprocal matches as guarantees. Scores describe agreement in self-reported clues, not identity probabilities or confirmation by Spotify.
 
-Search reads all candidates in Firestore pages of 250, including older profiles and cards missing age or star sign. There is no silent candidate or result cutoff. The interface shows more results on demand. This deliberately prioritizes recall: database reads and server comparison work are linear in the community size. Before significant growth, move candidate retrieval to a dedicated search index with measured recall and load tests; do not restore a demographic-only filter or a hard result cap.
+### Finding candidates
+
+A search does not read every listener. Each listener is stored with a few dozen short keys (`src/lib/search-index.ts`), each one standing for the two countries involved plus two or three details. A search works out which keys its twin would have to carry, asks Firestore for listeners holding any of them, and compares only those. The keys cover everything a possible twin needs except the 80% bar: both countries known and different, no contradicted country clue, and three clues agreeing in one direction. So every possible twin is looked up, with no candidate or result cutoff, and the cost of a search follows the number of listeners who actually fit rather than the size of the community. `tests/search-index.test.ts` checks that against a few hundred thousand generated pairs, including answers stored in older shapes: whoever `matchProfiles` calls a twin or close fit must share a key with the searcher.
+
+The others a search looks up, those who meet all of that but fall short of 80%, are the "close fits" shown under the result. Listeners who share only two clues are no longer listed: finding them meant reading the whole database on every search.
+
+Listeners saved before the index existed carry no keys. A search still finds them, by reading all of them the old way, and the server files a few of them after each request until none are left. `npm run firebase:reindex` does it in one go, and is needed after any change to how the keys are built (bump `INDEX_VERSION`). Do not restore a demographic-only filter or a hard result cap.
 
 ## Connecting
 
-A possible twin can request to exchange email addresses. Both people must first verify their saved email by opening a private link; opening that link does not itself consent to sharing. One person requests, the other accepts, and only then does each see the other's email. A request generates a private connection notice, and the open page checks for updates once a minute. Either person can decline, withdraw or revoke; changing an email resets verification and sharing consent. Revocation cannot erase an address already seen. Deleting a profile also removes its choices from other profiles.
+A possible twin can request to exchange email addresses. Both people must first verify their saved email by opening a private link; opening that link does not itself consent to sharing. One person requests, the other accepts, and only then does each see the other's email. A request generates a private connection notice. An open page checks for updates once a minute while a request is waiting on either side and every five minutes otherwise, less often the longer nothing changes, and not at all while its tab is in the background. Either person can decline, withdraw or revoke; changing an email resets verification and sharing consent. Revocation cannot erase an address already seen. Deleting a profile also removes its choices from other profiles.
 
 ## Email delivery and recovery
 
-Match alerts, connection notices and requested return links use a durable outbox stored with the listener. The server attempts delivery after requests. Claims have a two-minute lease; if a function dies, another worker can recover the job. The alert becomes sent only after SMTP accepts it. Transient failures back off, permanent recipient refusals become failed, and address rate limits defer work instead of losing it. Matches and connection requests are checked again before delivery so removed or changed candidates do not trigger stale alerts.
+Match alerts, connection notices and requested return links use a durable outbox stored with the listener. The server attempts delivery after requests. Claims have a two-minute lease; if a function dies, another worker can recover the job. The alert becomes sent only after SMTP accepts it. Transient failures back off, permanent recipient refusals become failed, and address rate limits defer work instead of losing it. Only messages the mail server accepted count toward an address's two alerts and two notices a day, so an outage cannot use them up. Matches and connection requests are checked again before delivery so removed or changed candidates do not trigger stale alerts.
 
 SMTP cannot guarantee exactly-once delivery if a process dies after the provider accepts a message but before the database acknowledgement. Retried jobs use a stable Message-ID to help clients identify duplicates. Provider acceptance also does not prove inbox placement.
 
@@ -170,7 +176,7 @@ Match alerts contain only the strongest eligible candidate's direct Spotify prof
 
 Everything is in three Firestore collections, which only the server can reach (`firestore.rules` refuses every browser):
 
-- `listeners`: one document per submitted form, holding the listener's own details, what their cards say about their twin, their optional email address and where its alert stands, verification and contact choices, a durable email outbox, and legacy search keys.
+- `listeners`: one document per submitted form, holding the listener's own details, what their cards say about their twin, their optional email address and where its alert stands, verification and contact choices, a durable email outbox, and their search index keys.
 - `sessions`: one document per browser cookie or emailed link, named by the SHA-256 hash of its token, so a copy of the database cannot be used to sign in as anyone.
 - `rateLimits`: request counters, named by a hash of what they count.
 
@@ -200,7 +206,7 @@ Mutations enforce same-origin access and request limits. The session cookie iden
 | POST   | `/api/link`        | Email a deletion-only confirmation link                              |
 | GET    | `/t/:token`        | A link from an email: sign this browser in, then show result or form |
 
-Server code is in `src/lib`: `store.ts` (what is kept, and the in-memory version used without Firebase), `firestore.ts` (the Firestore version), `email.ts`, `listeners.ts` (saving, searching, alerts), `matching.ts` and `server.ts` (sessions, links, request limits).
+Server code is in `src/lib`: `store.ts` (what is kept, and the in-memory version used without Firebase), `firestore.ts` (the Firestore version), `email.ts`, `listeners.ts` (saving, searching, alerts), `matching.ts`, `search-index.ts` (which listeners a search looks up) and `server.ts` (sessions, links, request limits).
 
 ## Repository and design
 

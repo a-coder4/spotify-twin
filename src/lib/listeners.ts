@@ -2,15 +2,15 @@ import { randomUUID } from "node:crypto";
 import {
   emailReady,
   linkOrigin,
-  returnEmail,
+  verificationEmail,
   sendEmail,
   twinAlertEmail,
   contactEmail,
   removalEmail,
   spotifyProfileLink,
 } from "./email";
-import { keysToSearch, matchProfiles } from "./matching";
-import { allow, ApiError, createLink, revokeLink } from "./server";
+import { matchProfiles } from "./matching";
+import { allow, ApiError, createLink, refund, revokeLink } from "./server";
 import { store, type Listener, type MailKind, type MailTask } from "./store";
 import type { ProfileInput, TwinSearch, TwinMatch } from "./types";
 
@@ -54,18 +54,16 @@ export async function saveListener(
 }
 export async function removeListener(id: string, expectedEmail?: string) {
   if (!(await store().remove(id, expectedEmail))) return false;
-  const others = await store().candidates({ self: [], twin: [] }, id);
+  // Their own choices went with them; this takes back what others chose about them.
   await Promise.all(
-    others
-      .filter((other) => id in (other.contacts ?? {}))
-      .map((other) =>
-        store().update(other.profile.id, (current) => {
-          if (!current) return null;
-          const contacts = { ...current.contacts };
-          delete contacts[id];
-          return { ...current, contacts };
-        }),
-      ),
+    (await store().contactsAbout(id)).map((other) =>
+      store().update(other, (current) => {
+        if (!current || !(id in (current.contacts ?? {}))) return null;
+        const contacts = { ...current.contacts };
+        delete contacts[id];
+        return { ...current, contacts };
+      }),
+    ),
   );
   return true;
 }
@@ -103,10 +101,14 @@ function contactStatus(
     return { state: "connected", email: other.email };
   return { state: ours ? "requested" : theirs ? "incoming" : "none" };
 }
-async function compare(source: Listener) {
+/**
+ * Compares `source` with the listeners the search index turns up for them.
+ * `counting` adds how many listeners there are in all, for the page to show.
+ */
+async function compare(source: Listener, counting = true) {
   const [others, total] = await Promise.all([
-    store().candidates(keysToSearch(source.profile), source.profile.id),
-    store().count(),
+    store().candidates(source.profile),
+    counting ? store().count() : 0,
   ]);
   const found = others
     .map((other) => {
@@ -123,9 +125,10 @@ async function compare(source: Listener) {
     );
   const search: TwinSearch = {
     twins: found.map(({ match }) => match).filter((match) => match.isTwin),
+    // Three clues agree and the countries allow it, but too much else differs.
     near: found
       .map(({ match }) => match)
-      .filter((match) => !match.isTwin && match.matched >= 2),
+      .filter((match) => !match.isTwin && match.closeFit),
     listeners: Math.max(0, total - 1),
     alert:
       source.email && source.alert
@@ -147,11 +150,18 @@ export async function searchTwins(source: Listener) {
 }
 export async function searchAndQueue(source: Listener) {
   const { search, twins } = await compare(source);
-  // Include the searcher: adding an email after their twin joined must work too.
+  // Only someone still waiting for their alert is worth a write; the update
+  // below checks again, in case that changed since they were read.
+  const waiting = (listener: Listener) =>
+    !!listener.email && listener.alert === "waiting";
   const notify = spotifyProfileLink(source.profile.spotifyUrl)
-    ? [...twins]
+    ? twins.filter(waiting)
     : [];
-  if (twins.some((twin) => spotifyProfileLink(twin.profile.spotifyUrl)))
+  // Include the searcher: adding an email after their twin joined must work too.
+  if (
+    waiting(source) &&
+    twins.some((twin) => spotifyProfileLink(twin.profile.spotifyUrl))
+  )
     notify.push(source);
   if (notify.length)
     await Promise.all(
@@ -169,7 +179,7 @@ export async function searchAndQueue(source: Listener) {
     );
   return search;
 }
-/** Verification and login share the same private, email-bound link. */
+/** Queues the email-bound link someone asked for: one to verify their address, or one to delete their answers. */
 export async function sendReturnLinks(
   email: string,
   kind: "return" | "remove" = "return",
@@ -246,6 +256,22 @@ export async function changeContact(
     );
   return searchTwins(updated);
 }
+/** Most older listeners filed in the search index after any one request. */
+const REINDEX_BATCH = 20;
+/**
+ * What follows a response, and what the hourly retry runs: file answers saved
+ * before the search index existed, then send the email that is due.
+ */
+export async function catchUp() {
+  try {
+    await store().reindex(REINDEX_BATCH);
+  } catch {
+    console.error(
+      "spotifindmytwin: filing older answers was interrupted; it will resume.",
+    );
+  }
+  return deliverAlerts();
+}
 /**
  * Durable outbox. Claims expire after two minutes, so a killed function is
  * recoverable. Only an SMTP acknowledgement marks an alert sent. SMTP cannot
@@ -261,6 +287,13 @@ export async function deliverAlerts() {
     if (Date.now() > deadline) break;
     for (const kind of ["remove", "return", "contact", "alert"] as MailKind[]) {
       if (Date.now() > deadline) break;
+      // Nothing of this kind was waiting when they were read, so there is
+      // nothing to claim. Anything added since is picked up by the next run.
+      if (
+        !queued.mail?.[kind] &&
+        !(kind === "alert" && queued.alert === "queued")
+      )
+        continue;
       const leaseId = randomUUID();
       const claimed = await store().update(queued.profile.id, (current) => {
         if (!current?.email) return null;
@@ -293,6 +326,8 @@ export async function deliverAlerts() {
       let outcome: "sent" | "refused" | "failed" | "cancelled" | "limited" =
         "failed";
       let token = "";
+      // The daily allowance this attempt used up, to hand back if nothing is sent.
+      let counted = "";
       try {
         const latest = await store().get(claimed.profile.id);
         if (
@@ -302,7 +337,9 @@ export async function deliverAlerts() {
         )
           continue;
         const requestedLink = kind === "return" || kind === "remove";
-        const matches = requestedLink ? null : await searchTwins(latest);
+        const matches = requestedLink
+          ? null
+          : (await compare(latest, false)).search;
         const linkedTwin = matches?.twins.find((match) =>
           spotifyProfileLink(match.profile.spotifyUrl),
         );
@@ -313,13 +350,13 @@ export async function deliverAlerts() {
             : matches?.twins.some((match) =>
                 ["incoming", "connected"].includes(match.contact?.state ?? ""),
               ));
+        // No address gets more than two alerts, or two notices, in a day.
+        const allowance = requestedLink ? "" : `${kind}:${claimed.email}`;
         if (!relevant) outcome = "cancelled";
-        else if (
-          !requestedLink &&
-          !(await allow(`${kind}:${claimed.email}`, 2, 86_400))
-        )
+        else if (allowance && !(await allow(allowance, 2, 86_400)))
           outcome = "limited";
         else {
+          counted = allowance;
           if (kind !== "alert")
             token = await createLink(
               claimed.profile.id,
@@ -337,9 +374,7 @@ export async function deliverAlerts() {
                 ? removalEmail(claimed.email, url)
                 : kind === "contact"
                   ? contactEmail(claimed.email, url)
-                  : returnEmail(claimed.email, [
-                      { url, saved: claimed.profile.updatedAt },
-                    ]);
+                  : verificationEmail(claimed.email, url);
           outcome = await sendEmail({
             ...message,
             messageId: `<${job.id}@${new URL(origin).hostname}>`,
@@ -351,6 +386,8 @@ export async function deliverAlerts() {
         );
       }
       if (token && outcome !== "sent") await revokeLink(token);
+      // An outage must not use up the day's allowance and hold the retry back.
+      if (counted && outcome !== "sent") await refund(counted);
       await store().update(claimed.profile.id, (current) => {
         if (
           !current ||

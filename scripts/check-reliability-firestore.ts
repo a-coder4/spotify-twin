@@ -30,19 +30,50 @@ async function main() {
     email: "",
     alert: null,
   };
+  // Someone whose card describes every one of them, and one of them it does not.
+  const searcher = {
+    ...seed.profile,
+    id: "searcher",
+    country: "Portugal",
+    twinClues: {
+      ...emptyProfile.twinClues,
+      country: "Canada",
+      age: 30,
+      starSign: "Virgo",
+    },
+  };
+  const stranger = "listener-stranger";
   try {
+    // Stored the way listeners were before the search index existed.
     const writer = db.bulkWriter();
     for (const id of ids)
       writer.set(collection.doc(id), {
         ...seed,
         profile: { ...seed.profile, id },
+        selfKey: "virgo|30",
+        twinKey: "",
       });
     await writer.close();
-    const found = await store.candidates({ self: [], twin: [] }, "");
+    await store.update(stranger, () => ({
+      ...seed,
+      profile: { ...seed.profile, id: stranger, age: 55, starSign: "Leo" },
+    }));
+    let found = await store.candidates(searcher);
     assert.equal(found.length, 251);
     assert.ok(found.some((listener) => listener.profile.id === ids[250]));
     console.log(
-      "PASS: all 251 candidates, including legacy documents and the second page",
+      "PASS: all 251 listeners from before the search index, including the second page",
+    );
+    assert.equal(await store.reindex(1000), 251);
+    assert.equal(await store.reindex(1000), 0);
+    const filed = (await collection.doc(ids[250]).get()).data()!;
+    assert.ok(filed.k.length > 0 && !("selfKey" in filed));
+    found = await store.candidates(searcher);
+    assert.equal(found.length, 251);
+    assert.ok(found.every((listener) => listener.profile.id !== stranger));
+    assert.equal(found[0].profile.starSign, "Virgo");
+    console.log(
+      "PASS: once filed, the search index returns the same 251 and nobody else",
     );
     const id = ids[0];
     await store.update(id, (current) => ({
@@ -94,7 +125,7 @@ async function main() {
     );
   } finally {
     const cleanup = db.bulkWriter();
-    for (const id of ids) cleanup.delete(collection.doc(id));
+    for (const id of [...ids, stranger]) cleanup.delete(collection.doc(id));
     await cleanup.close();
     assert.equal(await store.count(), 0);
     console.log("Cleaned up all isolated test documents.");

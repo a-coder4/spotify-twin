@@ -148,48 +148,19 @@ export function twinAlertEmail(
   };
 }
 
-/** The way back in from a new device: a link to each set of answers saved under the address. */
-export function returnEmail(
-  to: string,
-  links: { url: string; saved: string }[],
-): Email {
-  const several = links.length > 1;
-  const intro = several
-    ? `This address is on ${links.length} sets of answers on spotifindmytwin. Each link opens one of them, so you can change it or remove it from the search.`
-    : "Here’s the link back to your answers on spotifindmytwin. It opens them so you can change them or remove yourself from the search.";
-  const care = `${several ? "The links work" : "It works"} for one hour, and anyone who has ${several ? "one" : "it"} can use it, so don’t forward ${several ? "them" : "it"}.`;
+/** Sent from "Verify my email": opening the link shows the address is theirs. */
+export function verificationEmail(to: string, link: string): Email {
+  const intro =
+    "Open this link to confirm that this is your email address on spotifindmytwin.";
+  const care =
+    "It works for one hour, and it signs the browser that opens it in to your answers, so don’t forward it. Confirming your address does not share it with anyone.";
   const ignore =
     "If you didn’t ask for this, you can ignore it. Nothing has been changed.";
-  const label = (saved: string) =>
-    `Answers saved on ${new Date(saved).toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-      timeZone: "UTC",
-    })}`;
   return {
     to,
-    subject: "Your link back to spotifindmytwin",
-    text: plain([
-      intro,
-      ...links.map(({ url, saved }) =>
-        several ? `${label(saved)}:\n${url}` : url,
-      ),
-      care,
-      ignore,
-    ]),
-    html: page(
-      intro,
-      several
-        ? links
-            .map(
-              ({ url, saved }) =>
-                `<a href="${url}" style="color:#5d4bf2;font-weight:700">${label(saved)}</a>`,
-            )
-            .join("<br>")
-        : button(links[0].url, "Verify my email"),
-      [care, ignore],
-    ),
+    subject: "Verify your email for spotifindmytwin",
+    text: plain([intro, link, care, ignore]),
+    html: page(intro, button(link, "Verify my email"), [care, ignore]),
   };
 }
 

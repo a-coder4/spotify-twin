@@ -54,6 +54,10 @@ const cardNames: Record<CardKind, string> = {
 };
 const listing = new Intl.ListFormat("en", { type: "conjunction" });
 const MAX_SHOTS = 6;
+/** How long an open page waits between checks for news; see where they are used. */
+const POLL_EXPECTING = 60_000;
+const POLL_IDLE = 5 * 60_000;
+const POLL_SLOWEST = 15 * 60_000;
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
 interface Shot {
@@ -192,23 +196,70 @@ export default function TwinFinder() {
     return () => urls.forEach((url) => URL.revokeObjectURL(url));
   }, []);
   // Keep incoming requests current while leaving unsaved form edits alone.
+  // Every check is a search on the server, so they are paced: once a minute
+  // while a connection request is waiting on either side, every five minutes
+  // otherwise, and less often the longer nothing changes.
   const hasSaved = !!search;
+  const expecting = !!search?.twins.some(
+    (match) =>
+      match.contact?.state === "requested" ||
+      match.contact?.state === "incoming",
+  );
+  const shown = useRef(search);
+  useEffect(() => {
+    shown.current = search;
+  }, [search]);
   useEffect(() => {
     if (!hasSaved) return;
     let live = true;
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible")
-        call("/api/profile", "GET")
-          .then((data) => {
-            if (live && data.search) setSearch(data.search);
-          })
-          .catch(() => {});
-    }, 60_000);
+    let quiet = 0;
+    let checkedAt = Date.now();
+    let checking = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const first = expecting ? POLL_EXPECTING : POLL_IDLE;
+    const check = () => {
+      clearTimeout(timer);
+      // A tab nobody is looking at waits; it checks when they come back.
+      if (document.visibilityState !== "visible") return;
+      checkedAt = Date.now();
+      checking = true;
+      call("/api/profile", "GET")
+        .then((data) => {
+          if (!live || !data.search) return;
+          if (JSON.stringify(data.search) === JSON.stringify(shown.current))
+            quiet++;
+          else {
+            quiet = 0;
+            setSearch(data.search);
+          }
+        })
+        .catch(() => quiet++)
+        .finally(() => {
+          checking = false;
+          if (!live) return;
+          timer = setTimeout(
+            check,
+            Math.min(first * 2 ** Math.max(0, quiet - 2), POLL_SLOWEST),
+          );
+        });
+    };
+    const returned = () => {
+      // A check already under way sets the next one itself.
+      if (checking || document.visibilityState !== "visible") return;
+      clearTimeout(timer);
+      timer = setTimeout(
+        check,
+        Math.max(0, checkedAt + POLL_EXPECTING - Date.now()),
+      );
+    };
+    timer = setTimeout(check, first);
+    document.addEventListener("visibilitychange", returned);
     return () => {
       live = false;
-      clearInterval(timer);
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", returned);
     };
-  }, [hasSaved]);
+  }, [hasSaved, expecting]);
 
   function update<K extends keyof ProfileInput>(
     key: K,
@@ -753,8 +804,9 @@ export default function TwinFinder() {
             <h2 id="hello-title">Leave a way to reach you.</h2>
             <p>
               Both are optional. A possible twin sees your Spotify link. Your
-              email gets you match alerts and a way back to your answers. You
-              can also choose to share it with a match, after you both agree.
+              email gets you a match alert, and a way to delete your answers
+              from another device. You can also choose to share it with a match,
+              after you both agree.
             </p>
           </header>
           <div className="fields">
@@ -873,7 +925,7 @@ export default function TwinFinder() {
               <h3 className="tag">
                 {search.twins.length
                   ? "Other close fits"
-                  : "Some clues match — more information needed"}
+                  : "Close, but not a clear match"}
               </h3>
               <ul>
                 {search.near.slice(0, shownNear).map((match, index) => (
@@ -1293,7 +1345,7 @@ function AlertForm({
           `We tried ${alert.email}, but it wouldn’t take our email. Check the address. `}
         One match alert, plus any connection updates you request. Your address
         stays private unless you and a match both agree to share it. It also
-        gets you back to your answers on another device.
+        lets you delete your answers from another device.
       </p>
     </form>
   );
@@ -1342,8 +1394,8 @@ function Leave({
 
 /**
  * For someone whose browser no longer remembers them. Knowing an address is not
- * proof of owning it, so the answers are not shown here: a link goes to that
- * inbox, and opening it brings them back with everything filled in.
+ * proof of owning it, so nothing is shown or removed here: a deletion link goes
+ * to that inbox, and they confirm on the page it opens.
  */
 function ReturnDoor({ expired }: { expired: boolean }) {
   const panel = useRef<HTMLElement>(null);

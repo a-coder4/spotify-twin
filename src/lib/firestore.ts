@@ -9,12 +9,27 @@ import {
   type QuerySnapshot,
   type Query,
 } from "firebase-admin/firestore";
-import { keysOf } from "./matching";
+import { INDEX_VERSION, indexTokens, searchTokens } from "./search-index";
 import { mailDueAt, type Listener, type Session, type Store } from "./store";
 import { emptyProfile, emptyTwinClues } from "./types";
 
 /** Page size, never a limit on who can be found. */
 const SEARCH_PAGE = 250;
+/** Most keys Firestore accepts in one "contains any of these" query. */
+const KEYS_PER_QUERY = 30;
+/** All a search needs of a candidate: not their search keys, nor their outbox. */
+const CANDIDATE_FIELDS = [
+  "profile",
+  "email",
+  "alert",
+  "verifiedEmail",
+  "contacts",
+];
+/**
+ * How long a server trusts that nothing is left from before the search index,
+ * and how old its count of listeners may be. The emulator's tests want both exact.
+ */
+const REMEMBER = process.env.FIRESTORE_EMULATOR_HOST ? 0 : 60_000;
 /** Most sets of answers one email address is sent links to. */
 export const SAME_EMAIL_CAP = 3;
 /** Most alerts delivered after any one save. */
@@ -81,18 +96,19 @@ export function database() {
  * Three collections, readable and writable only by this server (the security
  * rules in firestore.rules refuse everyone else):
  *
- * - `listeners/{id}`: the answers, the private email, and the two keys searches use.
+ * - `listeners/{id}`: the answers, the private email, and the keys searches use.
  * - `sessions/{hash of a cookie or link token}`: who it signs in, until when.
  * - `rateLimits/{hash}`: a counter and when it resets.
  *
  * Every query filters on a single field, so no composite index is needed.
  */
 function toDocument(listener: Listener) {
-  const keys = keysOf(listener.profile);
   return {
     profile: listener.profile,
-    selfKey: keys.self,
-    twinKey: keys.twin,
+    // The search index (search-index.ts). Listeners saved before it existed
+    // carry `selfKey` instead, which is how `unfiled` below finds them.
+    k: indexTokens(listener.profile),
+    kv: INDEX_VERSION,
     email: listener.email,
     alert: listener.alert,
     verifiedEmail: listener.verifiedEmail ?? "",
@@ -122,8 +138,8 @@ const listenersIn = (found: QuerySnapshot) =>
     .map((doc) => toListener(doc.data()))
     .filter((listener) => listener !== null);
 
-async function allPages(query: Query): Promise<Listener[]> {
-  const ordered = query.orderBy(FieldPath.documentId());
+/** Everything an ordered query matches, a page at a time. */
+async function allPages(ordered: Query): Promise<Listener[]> {
   let page = await ordered.limit(SEARCH_PAGE).get();
   const result: Listener[] = [];
   while (page.size) {
@@ -143,43 +159,101 @@ export function firestoreStore(prefix = ""): Store {
   const listeners = db.collection(`${prefix}listeners`);
   const sessions = db.collection(`${prefix}sessions`);
   const limits = db.collection(`${prefix}rateLimits`);
+  let filedUntil = 0;
+  let counted: { listeners: number; at: number } | null = null;
+  /**
+   * Listeners saved before the search index existed, whom no key can find.
+   * Sorting by a field only they have returns exactly them, in full. Once
+   * `reindex` has been through them this is empty, and is then asked only
+   * once a minute, in case an older deployment is still saving.
+   */
+  async function unfiled() {
+    if (Date.now() < filedUntil) return [];
+    const found = await allPages(listeners.orderBy("selfKey"));
+    if (!found.length) filedUntil = Date.now() + REMEMBER;
+    return found;
+  }
+  function save(
+    id: string,
+    change: (current: Listener | null) => Listener | null,
+  ) {
+    return db.runTransaction(async (transaction) => {
+      const doc = listeners.doc(id);
+      const current = toListener((await transaction.get(doc)).data());
+      const next = change(current);
+      if (next) transaction.set(doc, toDocument(next));
+      return { next, added: !current && !!next };
+    });
+  }
   return {
     async get(id) {
       return toListener((await listeners.doc(id).get()).data());
     },
-    update(id, change) {
-      return db.runTransaction(async (transaction) => {
-        const doc = listeners.doc(id);
-        const next = change(toListener((await transaction.get(doc)).data()));
-        if (next) transaction.set(doc, toDocument(next));
-        return next;
-      });
+    async update(id, change) {
+      const { next, added } = await save(id, change);
+      if (added && counted) counted.listeners++;
+      return next;
     },
     async remove(id, expectedEmail) {
       const removed = await db.runTransaction(async (transaction) => {
         const doc = listeners.doc(id);
         const current = (await transaction.get(doc)).data();
         if (expectedEmail !== undefined && current?.email !== expectedEmail)
-          return false;
+          return null;
         transaction.delete(doc);
-        return true;
+        return { existed: !!current };
       });
       if (!removed) return false;
+      if (removed.existed && counted) counted.listeners--;
       const held = await sessions.where("listenerId", "==", id).get();
       const batch = db.bulkWriter();
       for (const session of held.docs) batch.delete(session.ref);
       await batch.close();
       return true;
     },
-    async candidates(_keys, except) {
-      // Full recall matters more than the old age/sign prefilter. A paged scan
-      // also finds legacy profiles and cards missing either demographic clue.
-      return (await allPages(listeners)).filter(
-        (listener) => listener.profile.id !== except,
-      );
+    async candidates(profile) {
+      const keys = searchTokens(profile);
+      const queries: Promise<QuerySnapshot>[] = [];
+      for (let from = 0; from < keys.length; from += KEYS_PER_QUERY)
+        queries.push(
+          listeners
+            .where(
+              "k",
+              "array-contains-any",
+              keys.slice(from, from + KEYS_PER_QUERY),
+            )
+            .select(...CANDIDATE_FIELDS)
+            .get(),
+        );
+      const [filed, old] = await Promise.all([Promise.all(queries), unfiled()]);
+      const found = new Map<string, Listener>();
+      for (const listener of [...filed.flatMap(listenersIn), ...old])
+        if (listener.profile.id !== profile.id)
+          found.set(listener.profile.id, listener);
+      return [...found.values()];
+    },
+    async contactsAbout(id) {
+      // A choice is stored as contacts.{their id}: true or false.
+      const found = await listeners
+        .where(new FieldPath("contacts", id), "in", [true, false])
+        .select()
+        .get();
+      return found.docs.map((doc) => doc.id);
     },
     async count() {
-      return (await listeners.count().get()).data().count;
+      if (counted && Date.now() - counted.at < REMEMBER)
+        return counted.listeners;
+      const total = (await listeners.count().get()).data().count;
+      counted = { listeners: total, at: Date.now() };
+      return total;
+    },
+    async reindex(limit) {
+      const old = (await unfiled()).slice(0, limit);
+      // Saving a listener again, unchanged, stores them the current way.
+      await Promise.all(
+        old.map((listener) => save(listener.profile.id, (current) => current)),
+      );
+      return old.length;
     },
     async byEmail(email) {
       return listenersIn(
@@ -187,19 +261,21 @@ export function firestoreStore(prefix = ""): Store {
       );
     },
     async queued() {
-      const [due, legacy] = await Promise.all([
+      const [due, old] = await Promise.all([
         listeners
           .where("mailDueAt", "<=", Date.now())
           .orderBy("mailDueAt")
           .limit(QUEUE_BATCH)
           .get(),
-        allPages(listeners.where("alert", "==", "queued")),
+        // Answers from before `mailDueAt` was stored are not in that query.
+        unfiled(),
       ]);
       const found = new Map(
         listenersIn(due).map((listener) => [listener.profile.id, listener]),
       );
-      for (const listener of legacy)
-        if (!listener.mail?.alert) found.set(listener.profile.id, listener);
+      for (const listener of old)
+        if (listener.alert === "queued" && !listener.mail?.alert)
+          found.set(listener.profile.id, listener);
       return [...found.values()]
         .sort((a, b) => mailDueAt(a) - mailDueAt(b))
         .slice(0, QUEUE_BATCH);
@@ -242,6 +318,14 @@ export function firestoreStore(prefix = ""): Store {
         if (data.count >= limit) return false;
         transaction.update(doc, { count: data.count + 1 });
         return true;
+      });
+    },
+    release(key) {
+      return db.runTransaction(async (transaction) => {
+        const doc = limits.doc(key);
+        const data = (await transaction.get(doc)).data();
+        if (data && data.count > 0)
+          transaction.update(doc, { count: data.count - 1 });
       });
     },
   };

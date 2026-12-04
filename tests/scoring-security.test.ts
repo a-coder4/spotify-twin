@@ -1,11 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  keysOf,
-  keysToSearch,
-  matchProfiles,
-  sameConnection,
-} from "../src/lib/matching";
+import { matchProfiles, sameConnection } from "../src/lib/matching";
 import { emptyProfile, type Profile } from "../src/lib/types";
 import { appOrigin, checkOrigin, clientIp } from "../src/lib/server";
 
@@ -163,23 +158,6 @@ test("only a possible twin is shown the song and wording from the other’s card
   b.age = 50;
   assert.equal(matchProfiles(a, b).isTwin, false);
   assert.equal(matchProfiles(a, b).theirCard, null);
-});
-test("legacy index keys remain compatible without restricting candidate retrieval", () => {
-  const a = make("a");
-  Object.assign(a, { age: 27, starSign: "Virgo" });
-  Object.assign(a.twinClues, { age: 24, starSign: "Gemini" });
-  assert.deepEqual(keysOf(a), { self: "virgo|27", twin: "gemini|24" });
-  // A year either way, as the comparison itself allows.
-  assert.deepEqual(keysToSearch(a), {
-    self: ["gemini|23", "gemini|24", "gemini|25"],
-    twin: ["virgo|26", "virgo|27", "virgo|28"],
-  });
-  // Without both about the twin there is nothing to look them up by; this
-  // listener can still be found by whoever was told about them.
-  a.twinClues.starSign = "";
-  assert.equal(keysOf(a).twin, "");
-  assert.deepEqual(keysToSearch(a).self, []);
-  assert.equal(keysToSearch(a).twin.length, 3);
 });
 test("origin validation handles Next internal host and rejects missing or malicious origins", () => {
   const origin = process.env.APP_ORIGIN;

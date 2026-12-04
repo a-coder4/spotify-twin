@@ -12,7 +12,7 @@ People with Spotify Wrapped 2026 who want to find the person behind their Audio 
 
 ## Product Purpose
 
-On a single page, with no account: add screenshots of the three Audio Twin screens (or type what they say), check the boxes they filled in, describe yourself, and find out whether anyone who has joined fits. When nobody does yet, leave an email address to hear once a matching listener joins. The same address is the way back in from any device: ask for a link, open it, and your answers are back in their boxes to change or remove.
+On a single page, with no account: add screenshots of the three Audio Twin screens (or type what they say), check the boxes they filled in, describe yourself, and find out whether anyone who has joined fits. When nobody does yet, leave an email address to hear once a matching listener joins. The same address is the way to leave from any device: ask for a deletion link, open it, and confirm (see "Email deletion update" below).
 
 ## Capabilities and Constraints
 
@@ -45,3 +45,7 @@ The user requested fixes to the end-to-end audit: conservative distinct-clue mat
 ## Email deletion update
 
 Requested by the user: replace the public recovery email button with Delete myself from the search. The email opens a minimal confirmation screen because email clients do not reliably run confirmation dialogs. Confirmation removes the Firestore profile, pending notifications and access links without the main website form. These tokens cannot sign in. Contact email verification remains separate.
+
+## Efficiency update
+
+Requested by the user: make the site as cheap to run as the code allows, ahead of a possible spike in visitors. A search now looks listeners up through an index stored with each listener (`src/lib/search-index.ts`) instead of reading everyone; every possible twin is still found. Chosen by the user: the list under each result shows strong close fits only (three clues agreeing, compatible countries, under the 80% bar), no longer everyone sharing two clues, because that list is what forced the full read. An open page checks for news less often, and failed email attempts no longer count against an address's daily limit.

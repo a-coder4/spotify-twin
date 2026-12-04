@@ -131,6 +131,10 @@ export const hash = (value: string) =>
 export function allow(key: string, limit: number, seconds: number) {
   return store().hit(hash(key), limit, seconds);
 }
+/** Hands back one attempt that `allow` counted but which came to nothing. */
+export function refund(key: string) {
+  return store().release(hash(key));
+}
 export async function rateLimit(key: string, limit: number, seconds: number) {
   if (!(await allow(key, limit, seconds)))
     throw new ApiError(

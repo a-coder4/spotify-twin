@@ -1,7 +1,7 @@
 import { z } from "zod";
 import {
   changeContact,
-  deliverAlerts,
+  catchUp,
   getListener,
   sendReturnLinks,
 } from "@/lib/listeners";
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
       return json({ ok: true });
     }
     const search = await changeContact(id, body.targetId, body.action);
-    await later(deliverAlerts);
+    await later(catchUp);
     return json({ search });
   });
 }

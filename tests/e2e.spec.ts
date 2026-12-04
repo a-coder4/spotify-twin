@@ -158,6 +158,63 @@ test("the old account pages are gone", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("an open page checks for news every few minutes, and not while nobody is looking", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
+  const saved = await page.request.put(`${baseURL}/api/profile`, {
+    headers: { Origin: baseURL },
+    data: { ...emptyProfile, age: 33, starSign: "Leo", consent: true },
+  });
+  expect(saved.ok()).toBe(true);
+  let checks = 0;
+  page.on("request", (request) => {
+    if (
+      request.method() === "GET" &&
+      new URL(request.url()).pathname === "/api/profile"
+    )
+      checks++;
+  });
+  const seen = (state: "visible" | "hidden") =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "visibilityState", {
+        value,
+        configurable: true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, state);
+  try {
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { name: "Not here yet" }),
+    ).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const loaded = checks;
+    // With no connection request waiting, the first check is five minutes off.
+    await page.clock.fastForward("04:50");
+    expect(checks).toBe(loaded);
+    await page.clock.fastForward("00:20");
+    await expect.poll(() => checks).toBe(loaded + 1);
+    await page.waitForLoadState("networkidle");
+    // A tab in the background does not check at all...
+    await seen("hidden");
+    await page.clock.fastForward("12:00");
+    expect(checks).toBe(loaded + 1);
+    // ...and catches up as soon as its reader is back.
+    await seen("visible");
+    await expect.poll(() => checks).toBe(loaded + 2);
+    await page.waitForLoadState("networkidle");
+    // Coming straight back again is not worth another search.
+    await seen("hidden");
+    await seen("visible");
+    await page.clock.fastForward("00:30");
+    expect(checks).toBe(loaded + 2);
+  } finally {
+    await removeListener(page.request);
+  }
+});
+
 test("two listeners verify, request, accept and revoke email sharing", async ({
   page,
   browser,
@@ -220,13 +277,14 @@ test("two listeners verify, request, accept and revoke email sharing", async ({
           () =>
             inbox
               .to(email)
-              .filter((message) => message.subject.includes("link back"))
-              .length,
+              .filter((message) =>
+                message.subject.includes("Verify your email"),
+              ).length,
         )
         .toBe(1);
       const mail = inbox
         .to(email)
-        .find((message) => message.subject.includes("link back"))!;
+        .find((message) => message.subject.includes("Verify your email"))!;
       await current.goto(linkIn(mail).url);
       await expect(
         current.getByRole("button", { name: "Ask to share emails" }),

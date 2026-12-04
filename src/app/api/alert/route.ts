@@ -1,4 +1,4 @@
-import { searchAndQueue, deliverAlerts, setEmail } from "@/lib/listeners";
+import { catchUp, searchAndQueue, setEmail } from "@/lib/listeners";
 import {
   ApiError,
   checkOrigin,
@@ -18,7 +18,7 @@ async function saved(id: string, email: string) {
   if (!listener)
     throw new ApiError(401, "Send your answers first, then we can save this.");
   const search = await searchAndQueue(listener);
-  await later(deliverAlerts);
+  await later(catchUp);
   return json({ search });
 }
 /** Save the address to email when this listener's twin joins; saving it again asks for another alert. */

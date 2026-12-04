@@ -88,6 +88,11 @@ export interface TwinMatch {
   cluesCompared: number;
   /** Enough clues agree, with little enough contradicting them, to call this a possible twin. */
   isTwin: boolean;
+  /**
+   * Three clues agree in one direction and the two countries allow a pairing.
+   * True of every possible twin; without `isTwin`, a close fit that falls short.
+   */
+  closeFit: boolean;
   /** Both listeners entered a "How we're connected" card and the two say the same thing. */
   sameConnection: boolean;
   evidence: string[];

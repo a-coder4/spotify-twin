@@ -1,5 +1,5 @@
 import {
-  deliverAlerts,
+  catchUp,
   getListener,
   removeListener,
   saveListener,
@@ -45,7 +45,7 @@ export async function PUT(request: Request) {
     }
     const listener = await saveListener(id, profile, email);
     const search = await searchAndQueue(listener);
-    await later(deliverAlerts);
+    await later(catchUp);
     const response = json({ profile: listener.profile, search });
     return id ? response : startSession(response, listener.profile.id);
   });

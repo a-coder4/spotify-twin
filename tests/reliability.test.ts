@@ -67,14 +67,14 @@ const pair = () => {
   };
   return [a, b];
 };
+const made = new Set<string>();
 async function saved(profile: Profile, email = "") {
+  made.add(profile.id);
   return lib.saveListener(profile.id, profile, email);
 }
 async function clear() {
-  for (const listener of await data
-    .store()
-    .candidates({ self: [], twin: [] }, ""))
-    await data.store().remove(listener.profile.id);
+  for (const id of made) await data.store().remove(id);
+  made.clear();
 }
 async function open(key: string) {
   return links.GET(new Request(`http://localhost/t/${key}`), {
@@ -199,7 +199,7 @@ test("mutual consent requires verification, stays private until acceptance, and 
   assert.equal((await act(ac, "verify")).status, 200);
   const message = box
     .to(ae)
-    .find((mail) => mail.subject.includes("link back"))!;
+    .find((mail) => mail.subject.includes("Verify your email"))!;
   assert.ok(message);
   await open(linkIn(message).key);
   const ask = await act(ac, "request", b.id);
@@ -279,12 +279,10 @@ test("deletion links require explicit same-origin confirmation and cannot sign i
   assert.ok(await data.store().get(a.id));
   const expired = await server.createLink(a.id, "remove");
   const session = (await data.store().session(server.hash(expired)))!;
-  await data
-    .store()
-    .putSession(server.hash(expired), {
-      ...session,
-      expiresAt: Date.now() - 1,
-    });
+  await data.store().putSession(server.hash(expired), {
+    ...session,
+    expiresAt: Date.now() - 1,
+  });
   assert.equal((await submit(expired, true)).status, 410);
   await data
     .store()
@@ -364,6 +362,31 @@ test("SMTP outage backs off and retries without another save; deleted matches ca
   await lib.deliverAlerts();
   assert.equal(box.to(`stale-${a.id}@example.com`).length, 0);
   assert.equal((await data.store().get(a.id))!.alert, "waiting");
+  await clear();
+});
+test("an outage does not use up the alerts an address is allowed in a day", async () => {
+  const [a, b] = pair();
+  const email = `outage-${a.id}@example.com`;
+  const source = await saved(a, email);
+  await saved(b);
+  await lib.searchAndQueue(source);
+  const due = () =>
+    data.store().update(a.id, (current) => ({
+      ...current!,
+      mail: { alert: { ...current!.mail!.alert!, availableAt: 0 } },
+    }));
+  // More failed attempts than the two alerts a day an address may be sent.
+  box.down(true);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await due();
+    await lib.deliverAlerts();
+  }
+  box.down(false);
+  assert.equal(box.to(email).length, 0);
+  await due();
+  await lib.deliverAlerts();
+  assert.equal(box.to(email).length, 1);
+  assert.equal((await data.store().get(a.id))!.alert, "sent");
   await clear();
 });
 test("retry endpoint rejects unauthenticated callers and untrusted workflow claims", async () => {
