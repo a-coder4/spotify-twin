@@ -1224,8 +1224,9 @@ function AlertForm({
         <BellRing size={26} />
         <h3>You’re on the list.</h3>
         <p role="status">
-          We’ll try to email {alert.email} when a possible twin joins. If
-          delivery is interrupted, we retry automatically.
+          We’ll try to email {alert.email} when a possible twin has shared their
+          Spotify profile link. If delivery is interrupted, we retry
+          automatically.
         </p>
         <p className="fine">
           Check your spam or junk folder too. If our email lands there, mark it

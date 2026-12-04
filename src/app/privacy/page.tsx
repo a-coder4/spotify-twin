@@ -50,9 +50,11 @@ export default function Privacy() {
             Leaving an email address is optional. It stays private unless you
             and a possible twin both explicitly agree to share addresses. We use
             it for a match alert, connection updates, and a link back to your
-            answers when you ask for one. These messages contain a private link
-            that opens your answers without a password, so treat it like a key
-            and don’t forward it. You can remove your address at any time.
+            answers when you ask for one. Match alerts link directly to the
+            possible twin’s Spotify profile. Connection updates and return
+            emails contain a private link that opens your answers without a
+            password, so treat it like a key and don’t forward it. You can
+            remove your address at any time.
           </p>
           <h2>Connecting with a match</h2>
           <p>

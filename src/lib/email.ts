@@ -89,27 +89,62 @@ export async function sendEmail(message: Email): Promise<Delivery> {
 
 // Each link sits on a line of its own, where mail apps reliably make it clickable.
 const plain = (paragraphs: string[]) => `${paragraphs.join("\n\n")}\n`;
+const escapeHtml = (value: string) =>
+  value.replace(
+    /[&<>"']/g,
+    (character) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        character
+      ]!,
+  );
 const button = (url: string, label: string) =>
-  `<a href="${url}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#5d4bf2;color:#ffffff;font-weight:700;text-decoration:none">${label}</a>`;
-/** Nothing typed by a visitor goes into these: only fixed wording, dates and our own links. */
+  `<a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#5d4bf2;color:#ffffff;font-weight:700;text-decoration:none">${label}</a>`;
+/** Callers escape any visitor-supplied text before passing it into this HTML layout. */
 const page = (intro: string, action: string, notes: string[]) =>
   `<div style="max-width:520px;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-size:16px;line-height:1.55;color:#1c1830"><p>${intro}</p><p>${action}</p>${notes
     .map((note) => `<p style="font-size:14px;color:#5b5675">${note}</p>`)
     .join("")}</div>`;
 
 /** The one message a listener asked for: someone fitting their twin has joined. */
-export function twinAlertEmail(to: string, link: string): Email {
+export function spotifyProfileLink(value: string): string | null {
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== "https:" ||
+      url.hostname !== "open.spotify.com" ||
+      url.port ||
+      url.username ||
+      url.password ||
+      !/^\/user\/[A-Za-z0-9._~%-]+$/.test(url.pathname)
+    )
+      return null;
+    return `${url.origin}${url.pathname}`;
+  } catch {
+    return null;
+  }
+}
+export function twinAlertEmail(
+  to: string,
+  twin: { name: string; spotifyUrl: string },
+): Email {
+  const link = spotifyProfileLink(twin.spotifyUrl);
+  if (!link) throw new Error("A twin alert requires a Spotify profile link.");
   const intro =
     "Someone matching your Audio Twin’s description just joined spotifindmytwin.";
+  const who = `Possible twin: ${twin.name || "Mystery listener"}.`;
   const care =
-    "This link opens your result without a password, so don’t forward it. It works for 30 days.";
+    "This is a possible match based on the clues you entered, not a confirmed Spotify identity.";
   const why =
-    "You’re getting this because you left this address to hear when your twin turned up. It’s the only email you’ll get about it. To stop hearing from us, open the link and choose “Remove my email”, or “Remove me from the search” to delete everything.";
+    "You asked for one match alert. This link opens their Spotify profile directly.";
   return {
     to,
     subject: "Someone matching your Audio Twin just joined",
-    text: plain([intro, `See who it is:\n${link}`, care, why]),
-    html: page(intro, button(link, "See who it is"), [care, why]),
+    text: plain([intro, who, `Their Spotify profile:\n${link}`, care, why]),
+    html: page(
+      intro,
+      `${escapeHtml(who)}<br><br>${button(link, "Open their Spotify profile")}`,
+      [care, why],
+    ),
   };
 }
 

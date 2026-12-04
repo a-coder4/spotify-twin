@@ -6,6 +6,7 @@ import {
   sendEmail,
   twinAlertEmail,
   contactEmail,
+  spotifyProfileLink,
 } from "./email";
 import { keysToSearch, matchProfiles } from "./matching";
 import { allow, ApiError, createLink, revokeLink } from "./server";
@@ -145,9 +146,14 @@ export async function searchTwins(source: Listener) {
 export async function searchAndQueue(source: Listener) {
   const { search, twins } = await compare(source);
   // Include the searcher: adding an email after their twin joined must work too.
-  if (twins.length)
+  const notify = spotifyProfileLink(source.profile.spotifyUrl)
+    ? [...twins]
+    : [];
+  if (twins.some((twin) => spotifyProfileLink(twin.profile.spotifyUrl)))
+    notify.push(source);
+  if (notify.length)
     await Promise.all(
-      [...twins, source].map((listener) =>
+      notify.map((listener) =>
         store().update(listener.profile.id, (current) =>
           current?.email && current.alert === "waiting"
             ? {
@@ -291,10 +297,13 @@ export async function deliverAlerts() {
         )
           continue;
         const matches = kind === "return" ? null : await searchTwins(latest);
+        const linkedTwin = matches?.twins.find((match) =>
+          spotifyProfileLink(match.profile.spotifyUrl),
+        );
         const relevant =
           kind === "return" ||
           (kind === "alert"
-            ? !!matches?.twins.length
+            ? !!linkedTwin
             : matches?.twins.some((match) =>
                 ["incoming", "connected"].includes(match.contact?.state ?? ""),
               ));
@@ -305,14 +314,15 @@ export async function deliverAlerts() {
         )
           outcome = "limited";
         else {
-          token = await createLink(
-            claimed.profile.id,
-            kind === "return" ? "return" : "alert",
-          );
+          if (kind !== "alert")
+            token = await createLink(
+              claimed.profile.id,
+              kind === "return" ? "return" : "alert",
+            );
           const url = `${origin}/t/${token}`;
           const message =
             kind === "alert"
-              ? twinAlertEmail(claimed.email, url)
+              ? twinAlertEmail(claimed.email, linkedTwin!.profile)
               : kind === "contact"
                 ? contactEmail(claimed.email, url)
                 : returnEmail(claimed.email, [

@@ -164,7 +164,7 @@ SMTP cannot guarantee exactly-once delivery if a process dies after the provider
 
 The `Retry queued emails` GitHub Actions workflow runs hourly and can be dispatched manually. It authenticates to `/api/cron/alerts` using a short-lived GitHub OIDC token. The server checks GitHub's signature, issuer, expiry, audience, immutable repository and owner IDs, main branch, exact workflow path and allowed event. No production secret has to be copied to GitHub. GitHub schedules can be delayed; the workflow's run history reports failures. An alternate scheduler may use `CRON_SECRET` as a bearer token. Each call is bounded to avoid serverless timeouts; the workflow processes up to four batches.
 
-Alert and connection links work for 30 days; requested return links work for one hour from delivery. New links are bound to the saved email and stop working if it changes. On a new email, verification and previous sharing choices are reset. Email configuration availability is shown honestly in the interface.
+Match alerts contain only the strongest eligible candidate's direct Spotify profile link, never a site sign-in link. They wait until a candidate supplies a valid Spotify profile URL. Connection links work for 30 days; requested return links work for one hour from delivery. New links are bound to the saved email and stop working if it changes. On a new email, verification and previous sharing choices are reset. Email configuration availability is shown honestly in the interface.
 
 ## Data
 

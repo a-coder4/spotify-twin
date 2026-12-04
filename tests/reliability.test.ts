@@ -5,6 +5,7 @@ import { emptyProfile, type Profile } from "../src/lib/types";
 import { matchProfiles } from "../src/lib/matching";
 import { mailbox, linkIn } from "./mailbox";
 import { trustedWorkflow } from "../src/lib/scheduler";
+import { twinAlertEmail, spotifyProfileLink } from "../src/lib/email";
 
 delete process.env.FIREBASE_SERVICE_ACCOUNT;
 delete process.env.FIRESTORE_EMULATOR_HOST;
@@ -38,6 +39,7 @@ const person = (id: string, country: string, city: string): Profile => ({
   twinClues: { ...emptyProfile.twinClues },
   id,
   name: id,
+  spotifyUrl: `https://open.spotify.com/user/${id}`,
   country,
   city,
   age: 27,
@@ -112,6 +114,42 @@ test("reciprocal age/sign and identical card text cannot manufacture a twin", ()
   assert.equal(result.cluesCompared, 2);
   assert.equal(result.sameConnection, true);
   assert.equal(result.isTwin, false);
+});
+
+test("match emails contain only a safe, direct Spotify link and escape candidate names", () => {
+  const message = twinAlertEmail("test@example.com", {
+    name: '<img src=x onerror="alert(1)">',
+    spotifyUrl: 'https://open.spotify.com/user/demo?x="bad"',
+  });
+  assert.match(message.html, /href="https:\/\/open.spotify.com\/user\/demo"/);
+  assert.doesNotMatch(message.html, /<img|\/t\//);
+  assert.match(message.html, /&lt;img/);
+  for (const url of [
+    "javascript:alert(1)",
+    "https://open.spotify.com.evil.test/user/a",
+    "https://open.spotify.com/artist/a",
+    "https://evil@open.spotify.com/user/a",
+    "",
+  ])
+    assert.equal(spotifyProfileLink(url), null);
+});
+
+test("a match without a Spotify link waits, then alerts when that link is added", async () => {
+  await clear();
+  const [a, b] = pair();
+  b.spotifyUrl = "";
+  const source = await saved(a, `no-link-${a.id}@example.com`);
+  await saved(b);
+  await lib.searchAndQueue(source);
+  await lib.deliverAlerts();
+  assert.equal((await data.store().get(a.id))!.alert, "waiting");
+  assert.equal(box.to(source.email).length, 0);
+  b.spotifyUrl = "https://open.spotify.com/user/demo";
+  await lib.searchAndQueue(await saved(b));
+  await lib.deliverAlerts();
+  assert.equal(box.to(source.email).length, 1);
+  assert.match(box.to(source.email)[0].body, /open.spotify.com\/user\/demo/);
+  await clear();
 });
 test("same-country, unknown-country and contradicted-country candidates never qualify", () => {
   const [a, b] = pair();
@@ -217,19 +255,17 @@ test("expired worker claims recover independently; concurrent workers send only 
   const source = await saved(a, email);
   await saved(b);
   await lib.searchAndQueue(source);
-  await data
-    .store()
-    .update(a.id, (current) => ({
-      ...current!,
-      mail: {
-        alert: {
-          ...current!.mail!.alert!,
-          state: "sending",
-          leaseUntil: Date.now() - 1,
-          leaseId: "dead-worker",
-        },
+  await data.store().update(a.id, (current) => ({
+    ...current!,
+    mail: {
+      alert: {
+        ...current!.mail!.alert!,
+        state: "sending",
+        leaseUntil: Date.now() - 1,
+        leaseId: "dead-worker",
       },
-    }));
+    },
+  }));
   await Promise.all([lib.deliverAlerts(), lib.deliverAlerts()]);
   assert.equal(box.to(email).length, 1);
   assert.equal((await data.store().get(a.id))!.alert, "sent");
@@ -250,12 +286,10 @@ test("SMTP outage backs off and retries without another save; deleted matches ca
   assert.ok(waiting.mail!.alert!.availableAt > Date.now());
   await lib.deliverAlerts();
   assert.equal(box.to(email).length, 0);
-  await data
-    .store()
-    .update(a.id, (current) => ({
-      ...current!,
-      mail: { alert: { ...current!.mail!.alert!, availableAt: 0 } },
-    }));
+  await data.store().update(a.id, (current) => ({
+    ...current!,
+    mail: { alert: { ...current!.mail!.alert!, availableAt: 0 } },
+  }));
   await lib.deliverAlerts();
   assert.equal(box.to(email).length, 1);
   await lib.setEmail(a.id, `stale-${a.id}@example.com`);

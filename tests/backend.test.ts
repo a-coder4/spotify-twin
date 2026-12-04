@@ -343,7 +343,7 @@ test("when a twin joins they see each other, and the waiting listener is queued 
   assert.equal(alice.search.alert.state, "waiting");
 });
 
-test("once email is set up the queued alert goes out with a link that opens the result", async () => {
+test("the queued alert links directly to the matched Spotify profile, without a sign-in link", async () => {
   emailOn();
   // Any later save drains the queue.
   await join("Bob", "", bobCookie);
@@ -357,13 +357,12 @@ test("once email is set up the queued alert goes out with a link that opens the 
   await join("Bob", "", bobCookie);
   assert.equal(box.to("alice@example.com").length, 1);
 
-  const { url, key } = linkIn(sent[0]);
-  assert.equal(url, `http://localhost/t/${key}`);
-  const opened = await open(key);
-  assert.equal(opened.status, 307);
-  assert.equal(opened.headers.get("location"), "http://localhost/#twin");
-  assert.equal(opened.headers.get("referrer-policy"), "no-referrer");
-  const fresh = await mine(cookie(opened));
+  assert.match(sent[0].body, /https:\/\/open.spotify.com\/user\/bob/);
+  assert.doesNotMatch(
+    sent[0].body,
+    /https?:\/\/localhost|\/t\/[a-f0-9]{32}|without a password/,
+  );
+  const fresh = await mine(aliceCookie);
   assert.equal(fresh.profile.id, aliceId);
   assert.deepEqual(fresh.search.alert, {
     email: "alice@example.com",
@@ -382,15 +381,13 @@ test("an outage keeps the alert queued for later, and a refused address is marke
   assert.equal(dana.body.search.twins[0].profile.name, "Carol");
   assert.equal((await data.store().get(carol.id))!.alert, "queued");
   box.down(false);
-  await data
-    .store()
-    .update(carol.id, (current) => ({
-      ...current!,
-      mail: {
-        ...current!.mail,
-        alert: { ...current!.mail!.alert!, availableAt: 0 },
-      },
-    }));
+  await data.store().update(carol.id, (current) => ({
+    ...current!,
+    mail: {
+      ...current!.mail,
+      alert: { ...current!.mail!.alert!, availableAt: 0 },
+    },
+  }));
   await join("Dana", "", dana.cookie);
   assert.equal((await data.store().get(carol.id))!.alert, "sent");
   assert.equal(box.to("carol@example.com").length, 1);

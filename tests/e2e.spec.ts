@@ -252,12 +252,10 @@ test("two listeners verify, request, accept and revoke email sharing", async ({
       .getByRole("button", { name: "Check again", exact: true })
       .click();
     await expect(page.getByRole("link", { name: emailB })).toBeVisible();
-    await page
-      .locator(".connect-controls")
-      .screenshot({
-        path: path.join(reviewDir, `${testInfo.project.name}-connected.png`),
-        animations: "disabled",
-      });
+    await page.locator(".connect-controls").screenshot({
+      path: path.join(reviewDir, `${testInfo.project.name}-connected.png`),
+      animations: "disabled",
+    });
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth + 1,
@@ -546,20 +544,12 @@ test("screenshots fill every twin box; then search, ask for an email, meet a twi
       animations: "disabled",
     });
 
-    // The twin joining set off the one email that was asked for. Its link opens
-    // the result in a browser that has never seen this site.
+    // Match alerts take the recipient directly to their candidate's Spotify.
     await expect.poll(() => mail(/just joined/).length).toBe(1);
-    const elsewhere = await browser.newContext({ reducedMotion: "reduce" });
-    try {
-      const phone = await elsewhere.newPage();
-      await phone.goto(linkIn(mail(/just joined/)[0]).url);
-      await expect(
-        phone.getByRole("heading", { name: "Mystery listener", exact: true }),
-      ).toBeVisible();
-      await expect(phone.getByLabel("Display name")).toHaveValue(mine);
-    } finally {
-      await elsewhere.close();
-    }
+    expect(mail(/just joined/)[0].body).toContain(
+      "https://open.spotify.com/user/listener.b",
+    );
+    expect(mail(/just joined/)[0].body).not.toContain("http://localhost");
 
     // Later, on a device with no memory of them: the email they left gets them
     // back to their answers, where they can change them or leave the search.
